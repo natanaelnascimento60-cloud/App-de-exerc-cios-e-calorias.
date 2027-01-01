@@ -41,7 +41,60 @@ const ALIMENTOS = [
 ['Açúcar',387,0,99.6,0],
 ['Café sem açúcar',9,.7,1.5,.1],
 ['Amendoim torrado',606,22.5,18.7,54]];
-const alimentos = () => [...ALIMENTOS, ...db.custom];
+// Base TACO + TBCA: lida dos arquivos do repositório e guardada no IndexedDB
+let base = [], estadoBase = 'Carregando TACO e TBCA…';
+const alimentos = () => [...db.custom, ...(base.length ? base : ALIMENTOS)];
+const chave = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return n > 0 ? Math.round(n * 10) / 10 : 0; };
+const temNum = v => /^\d/.test(String(v));
+function unificar(taco, tbca) {
+  const m = new Map();
+  const por = (nome, k, p, c, g) => { const id = nome && chave(nome); if (id && temNum(k) && !m.has(id)) m.set(id, [nome.replace(/[,\s]+$/, ''), num(k), num(p), num(c), num(g)]); };
+  if (taco) JSON.parse(taco).forEach(a => por(a.description, a.energy_kcal, a.protein_g, a.carbohydrate_g, a.lipid_g));
+  if (tbca) tbca.split('\n').forEach(l => {
+    if (!l.trim()) return;
+    try {
+      const a = JSON.parse(l), v = {};
+      a.nutrientes.forEach(n => { v[n.Componente + '|' + n.Unidades] = n['Valor por 100g']; });
+      por(a.descricao, v['Energia|kcal'], v['Proteína|g'], v['Carboidrato total|g'], v['Lipídios|g']);
+    } catch {}
+  });
+  return [...m.values()];
+}
+function cofre(valor) {
+  return new Promise((ok, erro) => {
+    const r = indexedDB.open('fitcontrol', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onerror = () => erro(r.error);
+    r.onsuccess = () => {
+      const t = r.result.transaction('kv', valor ? 'readwrite' : 'readonly'), s = t.objectStore('kv');
+      const q = valor ? s.put(valor, 'alimentos') : s.get('alimentos');
+      t.oncomplete = () => { r.result.close(); ok(q.result); };
+      t.onabort = () => erro(t.error);
+    };
+  });
+}
+async function carregarBase(forcar) {
+  estadoBase = 'Carregando TACO e TBCA…';
+  try {
+    const salvo = forcar ? null : await cofre().catch(() => null);
+    if (salvo?.length) base = salvo;
+    else {
+      const ler = u => fetch(u, { cache: 'no-cache' }).then(r => r.ok ? r.text() : null).catch(() => null);
+      const [taco, tbca] = await Promise.all([ler('TACO.json'), ler('alimentos.txt')]);
+      const lista = unificar(taco, tbca);
+      if (!lista.length) throw new Error('vazia');
+      base = lista;
+      if (taco && tbca) await cofre(lista).catch(() => {});
+      else { estadoBase = `Só a ${taco ? 'TACO' : 'TBCA'} carregou. Confira o nome do outro arquivo.`; return; }
+    }
+    estadoBase = `${br(base.length)} alimentos disponíveis offline (TACO + TBCA)`;
+  } catch {
+    estadoBase = 'Base não carregada. Conecte à internet e toque em Recarregar.';
+  } finally {
+    if ($('estado')) { $('estado').textContent = estadoBase; buscar(); }
+  }
+}
 const OBJ = { perder: ['Perder peso', -450, 1.8], manter: ['Manter', 0, 1.6], ganhar: ['Ganhar massa', 350, 2] };
 const ATIV = [[1.2,'Sedentário (pouco movimento)'],[1.375,'Leve (1 a 3 treinos/semana)'],[1.55,'Moderado (3 a 5 treinos/semana)'],[1.725,'Intenso (6 a 7 treinos/semana)'],[1.9,'Muito intenso (trabalho físico e treino)']];
 
@@ -159,9 +212,10 @@ function inicio() {
 }
 const ultimos7 = () => { const d = new Date(); d.setDate(d.getDate() - 6); const ini = d.toLocaleDateString('en-CA'); return db.pesos.filter(x => x.d >= ini && x.d <= hoje()); };
 
-let abaN = 'hoje', modal, escolhido = null, refeicao = 'Café da Manhã';
+let abaN = 'hoje', modal, achados = [], escolhido = null, refeicao = 'Café da Manhã';
 const REFS = ['Café da Manhã','Almoço','Jantar','Lanches'];
-const UNIDADES = { 'Ovo cozido':[50,'ovo'], 'Pão francês':[50,'pão'], 'Pão de forma integral':[25,'fatia'], 'Banana prata':[70,'banana'], 'Maçã':[130,'maçã'], 'Laranja pera':[140,'laranja'], 'Leite integral':[200,'copo'], 'Leite desnatado':[200,'copo'], 'Iogurte natural':[170,'pote'], 'Azeite de oliva':[8,'colher de sopa'], 'Queijo muçarela':[20,'fatia'], 'Pão de queijo':[25,'unidade'], 'Biscoito cream cracker':[7,'biscoito'], 'Whey protein (confira o rótulo)':[30,'scoop'] };
+const MEDIDAS_CASEIRAS = [['Colher de sopa',15],['Colher de servir',45],['Concha',100],['Xícara / Copo',200],['Unidade pequena',50],['Unidade média',100]];
+let medida = 0, vezes = 1;
 const CORES = ['#38bdf8','#fb923c','#facc15'];
 const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const somar = l => l.reduce((t, i) => t + i.kcal, 0);
@@ -181,48 +235,55 @@ function hojeHtml(r) {
   `<div class="mb-2 flex items-center justify-between"><h2 class="font-semibold">Refeições do Dia</h2><button data-add="" aria-label="Adicionar alimento" class="rounded-full bg-esmeralda p-2 text-grafite">${icone('plus')}</button></div><section class="cartao divide-y divide-linha !py-1">${REFS.map((ref, n) => { const l = itens.filter(i => i.ref === ref); return `<button data-add="${ref}" class="flex w-full items-center gap-3 py-3 text-left"><span class="text-esmeralda">${icone(['coffee','utensils','soup','apple'][n])}</span><span class="min-w-0 flex-1"><b class="block text-sm">${ref}</b><span class="block truncate text-xs text-suave">${l.map(i => esc(i.nome)).join(', ') || 'Toque para adicionar'}</span></span><span class="text-sm text-esmeralda">${br(somar(l))} kcal</span>${icone('chevron-right')}</button>`; }).join('')}</section>` +
   `<section class="cartao flex items-center gap-3"><span class="text-sky-400">${icone('droplet')}</span><div class="flex-1"><p class="text-sm">Água Consumida</p><p class="mb-1 font-bold">${br(agua / 1000, 2)} L / 2,5 L</p>${barraPct(agua / 25, '#38bdf8')}</div><button data-agua="-250" aria-label="Remover um copo" class="rounded-lg border border-linha p-2">−</button><button data-agua="250" class="rounded-lg bg-sky-400 p-2 text-xs font-semibold text-grafite">+250 ml</button></section>`;
 }
-const semana = () => [6,5,4,3,2,1,0].map(n => { const d = new Date(); d.setDate(d.getDate() - n); const k = d.toLocaleDateString('en-CA'); return { d: k, kcal: somar(db.diario.filter(i => i.d === k)) }; });
+const semana = () => [6,5,4,3,2,1,0].map(n => { const d = new Date(); d.setDate(d.getDate() - n); const k = d.toLocaleDateString('en-CA'); const l = db.diario.filter(i => i.d === k), m = n => l.reduce((t, i) => t + i[n], 0); return { d: k, kcal: somar(l), p: m('p'), c: m('c'), g: m('g') }; });
 function nutricao() {
   const r = calcular(), datas = [...new Set(db.diario.map(i => i.d))].sort().reverse().slice(0, 30);
   const abas = `<div class="mb-4 grid grid-cols-3 rounded-full border border-linha bg-card p-1">${[['hoje','Hoje'],['resumo','Resumo'],['historico','Histórico']].map(([k, n]) => `<button data-aban="${k}" class="rounded-full p-2 text-sm ${abaN === k ? 'bg-esmeralda font-semibold text-grafite' : ''}">${n}</button>`).join('')}</div>`;
-  if (abaN === 'resumo') return abas + cartao('Calorias nos últimos 7 dias', tela('gSemana')) + (r ? botoesObj() + cartao('Meta vs. consumido hoje', tela('gBarra')) : vazio);
+  if (abaN === 'resumo') return abas + cartao('Calorias nos últimos 7 dias', tela('gSemana')) + cartao('Macros nos últimos 7 dias (g)', tela('gSemMac')) + (r ? botoesObj() + cartao('Meta vs. consumido hoje', tela('gBarra')) : vazio);
   if (abaN === 'historico') return abas + (datas.map(d => { const l = db.diario.filter(i => i.d === d); return `<details class="cartao"><summary>${dataBr(d)}: <b class="text-esmeralda">${br(somar(l))} kcal</b></summary>${l.map(linhaItem).join('')}</details>`; }).join('') || cartao('Histórico', '<p class="text-sm text-suave">Nenhum alimento registrado.</p>'));
   return abas + hojeHtml(r);
 }
 
 function buscar() {
-  const q = semAcento($('busca').value);
-  $('achados').innerHTML = alimentos().map((a, i) => semAcento(a[0]).includes(q) ? `<button type="button" data-food="${i}" class="block w-full border-b border-linha p-2 text-left text-sm ${escolhido === i ? 'text-esmeralda' : ''}">${esc(a[0])} <span class="text-suave">${br(a[1])} kcal/100 g</span></button>` : '').join('') || '<p class="p-2 text-sm text-suave">Nada encontrado. Cadastre abaixo.</p>';
+  const termos = chave($('busca').value).split(' ').filter(Boolean), ini = termos[0] || '';
+  achados = alimentos().map(a => [a, a.chave || (a.chave = chave(a[0]))]).filter(([, k]) => termos.every(t => k.includes(t)))
+    .sort((x, y) => /\bcru\b/.test(x[1]) - /\bcru\b/.test(y[1]) || y[1].startsWith(ini) - x[1].startsWith(ini) || x[1].length - y[1].length).slice(0, 40).map(x => x[0]);
+  $('achados').innerHTML = achados.map((a, i) => `<button type="button" data-food="${i}" class="block w-full border-b border-linha p-2 text-left text-sm">${esc(a[0])} <span class="text-suave">${br(a[1])} kcal/100 g</span></button>`).join('') || '<p class="p-2 text-sm text-suave">Nada encontrado. Use o cadastro manual.</p>';
 }
-const gramas = () => +$('qtd').value * ($('unid').value === 'u' ? UNIDADES[alimentos()[escolhido][0]][0] : 1);
+const gramas = () => +$('qtd').value;
 function previa() {
-  if (escolhido === null) return;
-  const [, k, p, c, g] = alimentos()[escolhido], q = gramas() / 100;
+  if (!escolhido) return;
+  const [, k, p, c, g] = escolhido, q = gramas() / 100;
   $('previa').textContent = `${br(k * q)} kcal · P ${br(p * q,1)} g · C ${br(c * q,1)} g · G ${br(g * q,1)} g`;
 }
-function escolher(i) {
-  escolhido = i; const u = UNIDADES[alimentos()[i][0]];
-  $('unid').innerHTML = '<option value="g">gramas ou ml</option>' + (u ? `<option value="u">${u[1]} (${u[0]} g)</option>` : '');
-  $('unid').value = u ? 'u' : 'g'; $('qtd').value = u ? 1 : 100;
-  $('fItem').classList.remove('hidden'); $('nomeSel').textContent = alimentos()[i][0]; buscar(); previa();
+function escolher(a) {
+  escolhido = a; medida = 0; vezes = 1;
+  $('qtd').value = 100; $('fItem').classList.remove('hidden'); $('nomeSel').textContent = a[0]; previa();
 }
 const listaModal = () => { $('itensRef').innerHTML = db.diario.filter(i => i.d === hoje() && i.ref === refeicao).map(linhaItem).join(''); };
 function abrirModal(ref) {
   if (!modal) { modal = document.createElement('dialog'); modal.className = 'm-auto w-full max-w-md max-h-[85vh] rounded-2xl border border-linha bg-card p-4 text-texto backdrop:bg-black/70'; document.body.append(modal); }
   refeicao = ref || refeicao; escolhido = null;
+  const pilula = (attr, t) => `<button type="button" ${attr} class="rounded-full border border-linha px-3 py-2 text-xs">${t}</button>`;
   modal.innerHTML = `<div class="mb-3 flex gap-2"><select id="ref" class="campo !mt-0">${REFS.map(x => `<option ${x === refeicao ? 'selected' : ''}>${x}</option>`).join('')}</select><button data-fechar class="px-3 text-suave">Fechar</button></div>
-  <div id="itensRef"></div><input id="busca" class="campo" type="search" placeholder="Buscar alimento" aria-label="Buscar alimento"><div id="achados" class="my-2 max-h-48 overflow-y-auto"></div>
-  <form id="fItem" class="hidden grid grid-cols-2 gap-2"><b id="nomeSel" class="col-span-2"></b><input id="qtd" class="campo" type="number" inputmode="decimal" step="any" min="0.1" max="3000" required aria-label="Quantidade"><select id="unid" class="campo" aria-label="Unidade"></select><p id="previa" class="col-span-2 text-sm"></p><button class="botao col-span-2">Adicionar</button></form>
-  <details class="mt-3"><summary class="text-sm text-esmeralda">Cadastrar alimento (por 100 g)</summary><form id="fCustom" class="mt-2 grid grid-cols-2 gap-2"><label class="col-span-2 text-sm">Nome<input class="campo" name="n" maxlength="40" required></label>${campoNum('k','Calorias',0,900)}${campoNum('p','Proteínas (g)',0,100)}${campoNum('c','Carboidratos (g)',0,100)}${campoNum('g','Gorduras (g)',0,100)}<button class="botao col-span-2">Cadastrar</button></form></details>`;
+  <div id="itensRef"></div><div class="my-2 grid grid-cols-2 gap-2">${pilula('data-modo="buscar"','Buscar na base')}${pilula('data-modo="manual"','Cadastrar manual')}</div>
+  <div id="mBuscar"><input id="busca" class="campo" type="search" placeholder="Buscar alimento" aria-label="Buscar alimento"><p class="mt-1 text-xs text-suave"><span id="estado">${estadoBase}</span> <button data-recarregar class="p-1 text-esmeralda">Recarregar</button></p><div id="achados" class="my-2 max-h-40 overflow-y-auto"></div>
+  <form id="fItem" class="hidden space-y-2"><b id="nomeSel" class="block text-sm"></b><div class="flex flex-wrap gap-2">${MEDIDAS_CASEIRAS.map(([n, g], i) => pilula(`data-medida="${i}"`, `${n} (${g} g)`)).join('')}</div><div class="flex gap-2">${[1,2,3,4].map(v => pilula(`data-vezes="${v}"`, v + 'x')).join('')}</div><label class="block text-sm">Quantidade (g)<input id="qtd" class="campo" type="number" inputmode="decimal" step="any" min="0.1" max="3000" required></label><p id="previa" class="text-sm"></p><button class="botao">Adicionar</button></form></div>
+  <form id="fCustom" class="hidden grid grid-cols-2 gap-2"><p class="col-span-2 text-xs text-suave">Valores por 100 g, conforme o rótulo.</p><label class="col-span-2 text-sm">Nome<input class="campo" name="n" maxlength="60" required></label>${campoNum('k','Calorias',0,900)}${campoNum('p','Proteínas (g)',0,100)}${campoNum('c','Carboidratos (g)',0,100)}${campoNum('g','Gorduras (g)',0,100)}<button class="botao col-span-2">Cadastrar</button></form>`;
   listaModal(); buscar(); if (!modal.open) modal.showModal();
 }
-document.addEventListener('input', e => { if (e.target.id === 'busca') buscar(); else if (['qtd','unid'].includes(e.target.id)) previa(); });
-document.addEventListener('change', e => { if (e.target.id === 'ref') { refeicao = e.target.value; listaModal(); } if (e.target.id === 'unid') { $('qtd').value = e.target.value === 'u' ? 1 : 100; previa(); } });
+document.addEventListener('input', e => { if (e.target.id === 'busca') buscar(); else if (e.target.id === 'qtd') { medida = 0; previa(); } });
+document.addEventListener('change', e => { if (e.target.id === 'ref') { refeicao = e.target.value; listaModal(); } });
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-add],[data-food],[data-fechar],[data-aban]'); if (!b) return;
+  const b = e.target.closest('[data-add],[data-food],[data-fechar],[data-aban],[data-modo],[data-medida],[data-vezes],[data-recarregar]'); if (!b) return;
   const d = b.dataset;
   if (d.add !== undefined) abrirModal(d.add);
-  else if (d.food !== undefined) escolher(+d.food);
+  else if (d.food !== undefined) escolher(achados[+d.food]);
+  else if (d.modo) { $('mBuscar').classList.toggle('hidden', d.modo !== 'buscar'); $('fCustom').classList.toggle('hidden', d.modo !== 'manual'); }
+  else if (d.medida || d.vezes) {
+    if (d.medida) medida = MEDIDAS_CASEIRAS[+d.medida][1]; else { medida = medida || gramas() / vezes; vezes = +d.vezes; }
+    $('qtd').value = Math.min(3000, medida * vezes); previa();
+  } else if (d.recarregar !== undefined) carregarBase(true);
   else if (d.aban) { abaN = d.aban; redesenhar(); }
   else modal.close();
 });
@@ -244,6 +305,7 @@ function desenhar() {
   linhaPeso();
   const sem = semana();
   grafico('gSemana', 'bar', { labels: sem.map(x => dataBr(x.d).slice(0,5)), datasets: [{ label: 'Consumido (kcal)', data: sem.map(x => Math.round(x.kcal)), backgroundColor: '#2ee58a' }, ...(r ? [{ type: 'line', label: 'Meta atual', data: sem.map(() => Math.round(r.kcal)), borderColor: '#98a29e', pointRadius: 0 }] : [])] });
+  grafico('gSemMac', 'bar', { labels: sem.map(x => dataBr(x.d).slice(0,5)), datasets: [['Proteínas','p'],['Carboidratos','c'],['Gorduras','g']].map(([label, k], i) => ({ label, data: sem.map(x => Math.round(x[k])), backgroundColor: CORES[i] })) });
   const s7 = ultimos7();
   grafico('gMini', 'line', { labels: s7.map(x => dataBr(x.d).slice(0,5)), datasets: [{ data: s7.map(x => x.p), borderColor: '#2ee58a', backgroundColor: '#2ee58a', pointRadius: 4, pointHitRadius: 20 }] }, { plugins: { legend: { display: false } } });
   window.lucide && lucide.createIcons();
@@ -262,12 +324,12 @@ document.addEventListener('submit', e => {
     db.medidas = [...(db.medidas || []).filter(x => x.d !== m.d), m]; aba = 'resumo';
   } else if (e.target.id === 'fPeso') pesar(f.d, +f.p);
   else if (e.target.id === 'fItem') {
-    const [nome, k, p, c, g] = alimentos()[escolhido], gr = gramas(), q = gr / 100;
+    const [nome, k, p, c, g] = escolhido, gr = gramas(), q = gr / 100;
     db.diario.push({ id: Date.now(), d: hoje(), ref: refeicao, nome, gramas: gr, kcal: k * q, p: p * q, c: c * q, g: g * q });
     salvar(); redesenhar(); return abrirModal();
   } else if (e.target.id === 'fCustom') {
     db.custom.push([f.n.trim(), +f.k, +f.p, +f.c, +f.g]);
-    salvar(); abrirModal(); return escolher(alimentos().length - 1);
+    salvar(); abrirModal(); return escolher(db.custom.at(-1));
   }
   salvar(); redesenhar();
 });
@@ -292,7 +354,7 @@ const rede = () => $('offline').classList.toggle('hidden', navigator.onLine);
 $('data').textContent = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' });
 addEventListener('hashchange', () => { desenhar(); scrollTo(0, 0); });
 addEventListener('online', rede); addEventListener('offline', rede);
-desenhar(); rede();
+desenhar(); rede(); carregarBase();
 
 if ('serviceWorker' in navigator) {
   const jaControlado = !!navigator.serviceWorker.controller;
