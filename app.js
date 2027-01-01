@@ -213,7 +213,7 @@ function inicio() {
 const ultimos7 = () => { const d = new Date(); d.setDate(d.getDate() - 6); const ini = d.toLocaleDateString('en-CA'); return db.pesos.filter(x => x.d >= ini && x.d <= hoje()); };
 
 let abaN = 'hoje', modal, achados = [], escolhido = null, refeicao = 'Café da Manhã';
-const REFS = ['Café da Manhã','Almoço','Jantar','Lanches'];
+const REFS = ['Café da Manhã','Almoço','Jantar','Lanches', ...(db.refs || [])];
 const MEDIDAS_CASEIRAS = [['Colher de sopa',15],['Colher de servir',45],['Concha',100],['Xícara / Copo',200],['Unidade pequena',50],['Unidade média',100]];
 let medida = 0, vezes = 1;
 const CORES = ['#38bdf8','#fb923c','#facc15'];
@@ -232,7 +232,7 @@ function cartaoAnel(r) {
 function hojeHtml(r) {
   const t = consumo(), itens = db.diario.filter(i => i.d === hoje()), agua = (db.agua || {})[hoje()] || 0, saldo = r ? r.kcal - t.kcal : 0;
   return cartaoAnel(r) + (r ? `<div class="mb-4"><p class="mb-2 flex justify-between text-sm"><span>Saldo Calórico</span><b class="${saldo < 0 ? 'text-red-400' : 'text-esmeralda'}">${saldo >= 0 ? `Restam ${br(saldo)} kcal` : `${br(-saldo)} kcal acima da meta`}</b></p>${barraPct(t.kcal / r.kcal * 100, saldo < 0 ? '#f87171' : '#2ee58a')}</div>` : vazio) +
-  `<div class="mb-2 flex items-center justify-between"><h2 class="font-semibold">Refeições do Dia</h2><button data-add="" aria-label="Adicionar alimento" class="rounded-full bg-esmeralda p-2 text-grafite">${icone('plus')}</button></div><section class="cartao divide-y divide-linha !py-1">${REFS.map((ref, n) => { const l = itens.filter(i => i.ref === ref); return `<button data-add="${ref}" class="flex w-full items-center gap-3 py-3 text-left"><span class="text-esmeralda">${icone(['coffee','utensils','soup','apple'][n])}</span><span class="min-w-0 flex-1"><b class="block text-sm">${ref}</b><span class="block truncate text-xs text-suave">${l.map(i => esc(i.nome)).join(', ') || 'Toque para adicionar'}</span></span><span class="text-sm text-esmeralda">${br(somar(l))} kcal</span>${icone('chevron-right')}</button>`; }).join('')}</section>` +
+  `<div class="mb-2 flex items-center justify-between"><h2 class="font-semibold">Refeições do Dia</h2><button data-add="" aria-label="Adicionar alimento" class="rounded-full bg-esmeralda p-2 text-grafite">${icone('plus')}</button></div><section class="cartao divide-y divide-linha !py-1">${REFS.map((ref, n) => { const l = itens.filter(i => i.ref === ref); return `<button data-add="${esc(ref)}" class="flex w-full items-center gap-3 py-3 text-left"><span class="text-esmeralda">${icone(['coffee','utensils','soup','apple'][n] || 'utensils')}</span><span class="min-w-0 flex-1"><b class="block text-sm">${esc(ref)}</b><span class="block truncate text-xs text-suave">${l.map(i => esc(i.nome)).join(', ') || 'Toque para adicionar'}</span></span><span class="text-sm text-esmeralda">${br(somar(l))} kcal</span>${icone('chevron-right')}</button>`; }).join('')}</section><button data-novaref class="mb-4 w-full rounded-xl border border-dashed border-esmeralda p-3 text-sm text-esmeralda">+ Nova refeição ou lanche</button>` +
   `<section class="cartao flex items-center gap-3"><span class="text-sky-400">${icone('droplet')}</span><div class="flex-1"><p class="text-sm">Água Consumida</p><p class="mb-1 font-bold">${br(agua / 1000, 2)} L / 2,5 L</p>${barraPct(agua / 25, '#38bdf8')}</div><button data-agua="-250" aria-label="Remover um copo" class="rounded-lg border border-linha p-2">−</button><button data-agua="250" class="rounded-lg bg-sky-400 p-2 text-xs font-semibold text-grafite">+250 ml</button></section>`;
 }
 const semana = () => [6,5,4,3,2,1,0].map(n => { const d = new Date(); d.setDate(d.getDate() - n); const k = d.toLocaleDateString('en-CA'); const l = db.diario.filter(i => i.d === k), m = n => l.reduce((t, i) => t + i[n], 0); return { d: k, kcal: somar(l), p: m('p'), c: m('c'), g: m('g') }; });
@@ -262,13 +262,16 @@ function escolher(a) {
 }
 const listaModal = () => { $('itensRef').innerHTML = db.diario.filter(i => i.d === hoje() && i.ref === refeicao).map(linhaItem).join(''); };
 function abrirModal(ref) {
-  if (!modal) { modal = document.createElement('dialog'); modal.className = 'm-auto w-full max-w-md max-h-[85vh] rounded-2xl border border-linha bg-card p-4 text-texto backdrop:bg-black/70'; document.body.append(modal); }
+  if (!modal) { modal = document.createElement('dialog'); modal.className = 'm-auto w-full max-w-md max-h-[85vh] rounded-2xl border border-linha bg-card p-4 text-texto backdrop:bg-black/70'; document.body.append(modal); modal.addEventListener('close', pararCamera); }
+  pararCamera(); pedido++;
   refeicao = ref || refeicao; escolhido = null;
   const pilula = (attr, t) => `<button type="button" ${attr} class="rounded-full border border-linha px-3 py-2 text-xs">${t}</button>`;
-  modal.innerHTML = `<div class="mb-3 flex gap-2"><select id="ref" class="campo !mt-0">${REFS.map(x => `<option ${x === refeicao ? 'selected' : ''}>${x}</option>`).join('')}</select><button data-fechar class="px-3 text-suave">Fechar</button></div>
-  <div id="itensRef"></div><div class="my-2 grid grid-cols-2 gap-2">${pilula('data-modo="buscar"','Buscar na base')}${pilula('data-modo="manual"','Cadastrar manual')}</div>
+  modal.innerHTML = `<div class="mb-3 flex gap-2"><select id="ref" class="campo !mt-0">${REFS.map(x => `<option ${x === refeicao ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><button data-fechar class="px-3 text-suave">Fechar</button></div>
+  ${(db.refs || []).includes(refeicao) ? '<button data-delref class="text-xs text-red-300">Excluir esta refeição da lista</button>' : ''}<div id="itensRef"></div><div class="my-2 grid grid-cols-2 gap-2">${pilula('data-modo="buscar"','Buscar na base')}${pilula('data-modo="manual"','Cadastrar manual')}${pilula('data-modo="codigo"','Ler Código de Barras')}${pilula('data-modo="foto"','Analisar Foto do Prato (IA)')}</div>
   <div id="mBuscar"><input id="busca" class="campo" type="search" placeholder="Buscar alimento" aria-label="Buscar alimento"><p class="mt-1 text-xs text-suave"><span id="estado">${estadoBase}</span> <button data-recarregar class="p-1 text-esmeralda">Recarregar</button></p><div id="achados" class="my-2 max-h-40 overflow-y-auto"></div>
   <form id="fItem" class="hidden space-y-2"><b id="nomeSel" class="block text-sm"></b><div class="flex flex-wrap gap-2">${MEDIDAS_CASEIRAS.map(([n, g], i) => pilula(`data-medida="${i}"`, `${n} (${g} g)`)).join('')}</div><div class="flex gap-2">${[1,2,3,4].map(v => pilula(`data-vezes="${v}"`, v + 'x')).join('')}</div><label class="block text-sm">Quantidade (g)<input id="qtd" class="campo" type="number" inputmode="decimal" step="any" min="0.1" max="3000" required></label><p id="previa" class="text-sm"></p><button class="botao">Adicionar</button></form></div>
+  <div id="mCodigo" class="hidden space-y-2"><div id="leitor" class="overflow-hidden rounded-xl"></div><button data-camera class="botao">Abrir câmera</button><input id="ean" class="campo" inputmode="numeric" maxlength="14" placeholder="Ou digite o código" aria-label="Código de barras"><button data-ean class="botao">Buscar código</button><p id="eanMsg" class="text-sm text-amber-300"></p><p class="text-xs text-suave">Dados do Open Food Facts, feitos por voluntários. Confira o rótulo.</p></div>
+  <div id="mFoto" class="hidden space-y-2"><label class="botao block text-center">Foto do Prato (IA)<input id="foto" type="file" accept="image/*" capture="environment" class="sr-only"></label><p class="text-xs text-suave">A foto é enviada ao Google. Pesos e calorias são estimativas: revise.</p><p id="iaMsg" class="text-sm text-amber-300"></p><div id="iaLista"></div></div>
   <form id="fCustom" class="hidden grid grid-cols-2 gap-2"><p class="col-span-2 text-xs text-suave">Valores por 100 g, conforme o rótulo.</p><label class="col-span-2 text-sm">Nome<input class="campo" name="n" maxlength="60" required></label>${campoNum('k','Calorias',0,900)}${campoNum('p','Proteínas (g)',0,100)}${campoNum('c','Carboidratos (g)',0,100)}${campoNum('g','Gorduras (g)',0,100)}<button class="botao col-span-2">Cadastrar</button></form>`;
   listaModal(); buscar(); if (!modal.open) modal.showModal();
 }
@@ -279,7 +282,7 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.add !== undefined) abrirModal(d.add);
   else if (d.food !== undefined) escolher(achados[+d.food]);
-  else if (d.modo) { $('mBuscar').classList.toggle('hidden', d.modo !== 'buscar'); $('fCustom').classList.toggle('hidden', d.modo !== 'manual'); }
+  else if (d.modo) modo(d.modo);
   else if (d.medida || d.vezes) {
     if (d.medida) medida = MEDIDAS_CASEIRAS[+d.medida][1]; else { medida = medida || gramas() / vezes; vezes = +d.vezes; }
     $('qtd').value = Math.min(3000, medida * vezes); previa();
@@ -298,7 +301,7 @@ function desenhar() {
   $('topo').innerHTML = id === 'inicio' ? icone('dumbbell') : `<a href="#inicio" aria-label="Voltar">${icone('arrow-left')}</a>`;
   $('conteudo').innerHTML =
     id === 'inicio' ? inicio() : id === 'avaliacao' ? avaliacao() : id === 'nutricao' ? nutricao() : id === 'evolucao' ? evolucaoHtml()
-    : id === 'mais' ? extras.map(k => `<a href="#${k}" class="cartao flex gap-3">${icone(telas[k][1])}${telas[k][0]}</a>`).join('')
+    : id === 'config' ? configHtml() : id === 'mais' ? extras.map(k => `<a href="#${k}" class="cartao flex gap-3">${icone(telas[k][1])}${telas[k][0]}</a>`).join('')
     : '<section class="cartao text-center text-suave">Este módulo chega nas próximas etapas.</section>';
   $('barra').innerHTML = ['inicio','avaliacao','nutricao','treino','mais'].map(k => `<a href="#${k}" class="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-xs ${k === id || (k === 'mais' && extras.includes(id)) ? 'text-esmeralda' : 'text-suave'}">${icone(telas[k][1])}${telas[k][0]}</a>`).join('');
   if (r) roscas(r);
@@ -369,3 +372,119 @@ if ('serviceWorker' in navigator) {
   });
   if (jaControlado) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
 }
+
+// Refeições extras
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-novaref]')) {
+    const n = (prompt('Nome da nova refeição (ex.: Ceia, Pré-treino)') || '').trim().slice(0, 30);
+    if (!n || REFS.some(x => chave(x) === chave(n))) return;
+    REFS.push(n); db.refs = [...(db.refs || []), n]; salvar(); redesenhar(); abrirModal(n);
+  } else if (e.target.closest('[data-delref]')) {
+    if (!confirm('Excluir esta refeição da lista? O histórico é mantido.')) return;
+    if (db.diario.some(i => i.d === hoje() && i.ref === refeicao)) return alert('Exclua antes os itens de hoje desta refeição.');
+    db.refs = db.refs.filter(x => x !== refeicao); REFS.splice(REFS.indexOf(refeicao), 1); refeicao = REFS[0];
+    salvar(); modal.close(); redesenhar();
+  }
+});
+
+// Código de barras (Open Food Facts)
+let leitor = null, pedido = 0, itensIA = [];
+async function pararCamera() {
+  const l = leitor; leitor = null;
+  if (l) try { await l.stop(); l.clear(); } catch {}
+}
+function modo(m) {
+  pararCamera();
+  [['buscar','mBuscar'],['manual','fCustom'],['codigo','mCodigo'],['foto','mFoto']].forEach(([k, id]) => $(id).classList.toggle('hidden', k !== m));
+}
+async function abrirCamera() {
+  if (!window.Html5Qrcode) return $('eanMsg').textContent = 'Leitor não carregado. Conecte à internet ou digite o código.';
+  await pararCamera();
+  const f = window.Html5QrcodeSupportedFormats, l = leitor = new Html5Qrcode('leitor', { formatsToSupport: [f.EAN_13, f.EAN_8, f.UPC_A, f.UPC_E] });
+  try {
+    await l.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 150 } }, async codigo => {
+      if (leitor !== l) return;
+      await pararCamera(); $('ean').value = codigo; buscarCodigo(codigo);
+    });
+    if (leitor !== l) { await l.stop(); l.clear(); }
+  } catch { $('eanMsg').textContent = 'Não foi possível abrir a câmera. Libere a permissão ou digite o código.'; }
+}
+async function buscarCodigo(codigo) {
+  const ean = codigo.replace(/\D/g, ''), meu = ++pedido;
+  if (ean.length < 8) return $('eanMsg').textContent = 'Digite de 8 a 14 números.';
+  $('eanMsg').textContent = 'Buscando…';
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_pt,brands,nutriments`);
+    if (!r.ok && r.status !== 404) throw new Error();
+    const p = (await r.json()).product;
+    if (meu !== pedido) return;
+    if (!p) return $('eanMsg').textContent = 'Produto não encontrado. Use o cadastro manual.';
+    const n = p.nutriments || {}, campos = ['energy-kcal_100g','proteins_100g','carbohydrates_100g','fat_100g'];
+    const v = campos.map(c => Math.round((+n[c] || 0) * 10) / 10);
+    const nome = [p.product_name_pt || p.product_name || `Produto ${ean}`, p.brands].filter(Boolean).join(' - ').slice(0, 60);
+    if (campos.some(c => n[c] === undefined)) {
+      modo('manual');
+      const el = $('fCustom').elements; el.n.value = nome;
+      ['k','p','c','g'].forEach((k, i) => { el[k].value = n[campos[i]] === undefined ? '' : v[i]; });
+      return alert('Dados incompletos. Complete pelo rótulo e toque em Cadastrar.');
+    }
+    const item = [nome, ...v];
+    if (!db.custom.some(a => a[0] === nome)) { db.custom.push(item); salvar(); }
+    $('eanMsg').textContent = ''; modo('buscar'); escolher(item);
+  } catch { $('eanMsg').textContent = 'Falha na consulta. Verifique a internet.'; }
+}
+
+// Foto do prato (Gemini). A chave fica só neste aparelho
+const ler = (k, padrao = '') => { try { return localStorage.getItem(k) || padrao; } catch { return padrao; } };
+const chaveIA = () => ler('fitcontrol.gemini'), modeloIA = () => ler('fitcontrol.modelo', 'gemini-3.8-flash');
+async function gemini(caminho, corpo) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modeloIA())}${caminho}`, { method: corpo ? 'POST' : 'GET', headers: { 'x-goog-api-key': chaveIA(), 'Content-Type': 'application/json' }, body: corpo && JSON.stringify(corpo) });
+  if (!r.ok) throw new Error({ 400: 'Chave ou pedido inválido.', 401: 'Chave não aceita.', 403: 'Chave sem permissão.', 404: 'Modelo indisponível: troque o nome em Configurações.', 429: 'Limite de uso atingido. Tente mais tarde.' }[r.status] || `Erro ${r.status}.`);
+  return r.json();
+}
+async function reduzir(arquivo) {
+  const img = await createImageBitmap(arquivo), w = Math.min(800, img.width), c = document.createElement('canvas');
+  c.width = w; c.height = Math.round(img.height * w / img.width);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .7).split(',')[1];
+}
+async function analisarFoto(arquivo) {
+  if (!chaveIA()) return $('iaMsg').textContent = 'Salve sua chave em Mais > Configurações.';
+  const meu = ++pedido; $('iaMsg').textContent = 'Analisando…'; $('iaLista').innerHTML = '';
+  try {
+    const data = await reduzir(arquivo);
+    const j = await gemini(':generateContent', { contents: [{ parts: [{ text: 'Identifique os alimentos deste prato. Responda só com JSON: {"itens":[{"nome":"texto em português","gramas":0,"kcal":0,"proteinas":0,"carboidratos":0,"gorduras":0}]}. Os valores nutricionais são do peso estimado de cada item. Sem alimentos, use lista vazia.' }, { inline_data: { mime_type: 'image/jpeg', data } }] }], generationConfig: { responseMimeType: 'application/json' } });
+    if (meu !== pedido) return;
+    const texto = j.candidates[0].content.parts.filter(p => p.text && !p.thought).map(p => p.text).join('');
+    itensIA = JSON.parse(texto.replace(/```json|```/g, '')).itens.map(i => ({ nome: String(i.nome).slice(0, 60), gramas: +i.gramas, kcal: +i.kcal || 0, p: +i.proteinas || 0, c: +i.carboidratos || 0, g: +i.gorduras || 0 })).filter(i => i.gramas > 0);
+    $('iaMsg').textContent = itensIA.length ? '' : 'Nenhum alimento identificado.';
+    $('iaLista').innerHTML = itensIA.length ? itensIA.map((i, n) => `<div class="flex items-center gap-2 border-b border-linha py-2 text-sm"><input type="checkbox" id="iaOk${n}" checked aria-label="Incluir"><span class="min-w-0 flex-1">${esc(i.nome)}<br><span id="iaKcal${n}" class="text-suave">${br(i.kcal)} kcal</span></span><input data-ia="${n}" id="iaG${n}" class="campo !mt-0 !w-20" type="number" inputmode="decimal" min="1" max="3000" value="${Math.round(i.gramas)}" aria-label="Gramas">g</div>`).join('') + '<button data-addia class="botao mt-2">Adicionar Tudo à Refeição</button>' : '';
+  } catch (err) {
+    if (meu === pedido) $('iaMsg').textContent = /^(Chave|Modelo|Limite|Erro)/.test(err.message) ? err.message : 'Não foi possível analisar. Verifique a internet e tente outra foto.';
+  }
+}
+document.addEventListener('input', e => { const n = e.target.dataset?.ia; if (n !== undefined) $('iaKcal' + n).textContent = br(itensIA[n].kcal * e.target.value / itensIA[n].gramas) + ' kcal'; });
+document.addEventListener('change', e => { if (e.target.id === 'foto' && e.target.files[0]) { analisarFoto(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-camera],[data-ean],[data-addia],[data-ia-salvar],[data-ia-testar],[data-ia-apagar]'); if (!b) return;
+  const d = b.dataset;
+  if (d.camera !== undefined) abrirCamera();
+  else if (d.ean !== undefined) { await pararCamera(); buscarCodigo($('ean').value); }
+  else if (d.addia !== undefined) {
+    itensIA.forEach((i, n) => {
+      const gr = +$('iaG' + n).value, q = gr / i.gramas;
+      if ($('iaOk' + n).checked && gr > 0 && gr <= 3000) db.diario.push({ id: Date.now() + n, d: hoje(), ref: refeicao, nome: i.nome + ' (IA)', gramas: gr, kcal: i.kcal * q, p: i.p * q, c: i.c * q, g: i.g * q });
+    });
+    salvar(); redesenhar(); abrirModal();
+  } else if (d.iaApagar !== undefined) { localStorage.removeItem('fitcontrol.gemini'); redesenhar(); }
+  else {
+    const k = $('iaChave').value.trim();
+    if (k) localStorage.setItem('fitcontrol.gemini', k);
+    localStorage.setItem('fitcontrol.modelo', $('iaModelo').value.trim() || 'gemini-3.8-flash');
+    if (d.iaSalvar !== undefined) { $('iaChave').value = ''; return $('iaStatus').textContent = chaveIA() ? 'Salvo neste aparelho.' : 'Cole a chave primeiro.'; }
+    if (!chaveIA()) return $('iaStatus').textContent = 'Cole a chave primeiro.';
+    $('iaStatus').textContent = 'Testando…';
+    try { await gemini(''); $('iaStatus').textContent = 'Conexão OK.'; } catch (err) { $('iaStatus').textContent = err.message; }
+  }
+});
+const configHtml = () => cartao('Inteligência Artificial (Gemini)', `<label class="text-sm">Chave API do Google AI Studio<input id="iaChave" class="campo" type="password" autocomplete="off" placeholder="${chaveIA() ? 'Chave salva' : 'Cole sua chave'}"></label><label class="mt-2 block text-sm">Modelo<input id="iaModelo" class="campo" value="${esc(modeloIA())}"></label><div class="mt-3 space-y-2"><button data-ia-salvar class="botao">Salvar</button><button data-ia-testar class="botao">Testar Conexão</button><button data-ia-apagar class="w-full p-2 text-sm text-red-300">Apagar chave</button></div><p id="iaStatus" class="text-sm"></p><p class="mt-2 text-xs text-suave">A chave fica só neste navegador. Não a publique no GitHub.</p>`);

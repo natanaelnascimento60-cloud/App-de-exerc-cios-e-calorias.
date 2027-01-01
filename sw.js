@@ -1,11 +1,12 @@
 // Mude a versão sempre que alterar qualquer arquivo
-const CACHE = 'fitcontrol-v6';
+const CACHE = 'fitcontrol-v7';
 const LOCAIS = ['./','index.html','app.js','manifest.webmanifest','icon-192.png','icon-512.png'];
-const EXTERNOS = ['https://cdn.tailwindcss.com/3.4.17','https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js'];
+const EXTERNOS = ['https://cdn.tailwindcss.com/3.4.17','https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js','https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(async c => {
   await c.addAll(LOCAIS.map(u => new Request(u, { cache: 'reload' })));
   await Promise.all(EXTERNOS.map(async u => c.put(u, await fetch(u, { mode: 'no-cors' }))));
+  await self.skipWaiting();
 })));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('fitcontrol-') && k !== CACHE).map(k => caches.delete(k))))
