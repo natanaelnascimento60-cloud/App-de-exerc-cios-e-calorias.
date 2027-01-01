@@ -394,7 +394,7 @@ function finalizar() {
   if (feitas.length < total && !confirm('Ainda há séries em aberto. Finalizar mesmo assim?')) return;
   const min = Math.min(180, Math.max(1, Math.round((Date.now() - a.ini) / 60000))), peso = db.perfil?.peso;
   const grupos = {}; feitas.forEach(x => { const m = EXERCICIOS[x.split('-')[0]][1]; grupos[m] = (grupos[m] || 0) + 1; });
-  const kcal = peso ? Math.round(a.ficha.met * peso * min / 60) : 0;
+  const kcal = peso ? Math.round(feitas.reduce((t, x) => t + MET[x.split('-')[0]], 0) / feitas.length * peso * min / 60) : 0;
   db.treinos = [...(db.treinos || []), { id: Date.now(), d: hoje(), nome: a.ficha.n, min, series: feitas.length, kcal, grupos }];
   delete db.ativo; pararDescanso(); salvar(); abaT = 'historico'; redesenhar(); scrollTo(0, 0);
   alert(peso ? `Treino concluído: ${min} min, cerca de ${kcal} kcal.` : 'Treino salvo. Preencha seu perfil para estimar calorias.');
@@ -452,12 +452,12 @@ const noCatalogo = k => catalogo.find(e => chave(e.id) === NO_CATALOGO[k] || cha
 function quadro(imagens, alt) {
   return `<div class="quadro relative overflow-hidden rounded-xl bg-white"><img src="${urlFoto(imagens[0])}" alt="${esc(alt)}" loading="lazy" class="block w-full"><img src="${urlFoto(imagens[1] || imagens[0])}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-700"></div><div class="flex gap-2"><button data-pausa class="flex-1 p-2 text-xs text-esmeralda">Pausar</button><button data-alterna class="flex-1 p-2 text-xs text-esmeralda">Alternar posição</button></div>`;
 }
-function midia(k) {
+function midiaFoto(k) {
   const e = noCatalogo(k), nome = EXERCICIOS[k][0];
   return (e ? quadro(e.images, nome) : `<div class="flex justify-center">${desenho(EXERCICIOS[k][2])}</div><p class="text-center text-xs text-suave">Sem foto disponível</p>`) +
     `<a class="block p-1 text-center text-xs text-suave underline" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(nome + ' execução correta')}">Ver execução em vídeo</a>`;
 }
-const miniatura = k => { const e = noCatalogo(k); return e ? `<img src="${urlFoto(e.images[0])}" alt="" loading="lazy" class="h-16 w-24 shrink-0 rounded-xl object-cover">` : desenho(EXERCICIOS[k][2]); };
+const miniaturaFoto = k => { const e = noCatalogo(k); return e ? `<img src="${urlFoto(e.images[0])}" alt="" loading="lazy" class="h-16 w-24 shrink-0 rounded-xl object-cover">` : desenho(EXERCICIOS[k][2]); };
 async function carregarCatalogo() {
   try {
     catalogo = await cofre(null, 'exercicios').catch(() => null) || [];
@@ -485,15 +485,73 @@ document.addEventListener('click', e => {
   else if (q.dataset.parado) { delete q.dataset.parado; pausa.textContent = 'Pausar'; }
   else { q.dataset.parado = '1'; pausa.textContent = 'Continuar'; }
 });
+
+// ===== Animações 3D: hasaneyldrm/exercises-dataset (mídia © Gym visual) =====
+const HOSTS = ['https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/', 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/'];
+// MET aproximado de cada movimento (o banco não informa)
+const MET = { flexao:3.8, aberta:3.8, diamante:3.8, pike:3.8, mergulho:3.8, inclinada:3.5, declinada:5, handstand:8, remada:3.8, rosca:3.5, superman:2.8, agacha:5, afundo:4, bulgaro:5, ponte:3, prancha:3, abdominal:2.8, bicicleta:3.8, lateral:3.8, escalador:8, polichinelo:8, joelho:8, burpee:8 };
+const NOMES_3D = { flexao:['push up'], aberta:['wide hand push up','wide push up'], diamante:['diamond push up'], pike:['pike push up','pike to cobra push up'], mergulho:['bench dip knees bent','triceps dip bench leg','triceps dips floor'], inclinada:['incline push up'], declinada:['decline push up'], handstand:['handstand push up'], superman:['superman'], agacha:['squat','bodyweight squat'], afundo:['walking lunge','forward lunge'], bulgaro:['bulgarian split squat'], ponte:['low glute bridge on floor','glute bridge march'], prancha:['front plank','weighted front plank'], abdominal:['crunch floor'], bicicleta:['air bike'], lateral:['side plank hip adduction','bodyweight incline side plank'], escalador:['mountain climber'], polichinelo:['jack jump','star jump male'], joelho:['high knee against wall'], burpee:['burpee','jack burpee'] };
+let animacoes = [], equip = 'body weight', alvoTroca = '', estado3D = 'Baixando animações…';
+const urlAnim = p => HOSTS[0] + p;
+const achar3D = k => { const id = db.anim?.[k]; if (id) return animacoes.find(a => a.id === id); for (const n of NOMES_3D[k] || []) { const a = animacoes.find(x => x.equipment === 'body weight' && chave(x.name) === n); if (a) return a; } };
+const credito = '<p class="text-center text-[10px] text-suave">© Gym visual · gymvisual.com</p>';
+const img3D = (p, alt, cls) => `<img src="${urlAnim(p)}" alt="${esc(alt)}" loading="lazy" data-reserva="${p}" class="${cls}">`;
+document.addEventListener('error', e => { const p = e.target.dataset?.reserva; if (p) { delete e.target.dataset.reserva; e.target.src = HOSTS[1] + p; } }, true);
+function midia(k) {
+  const a = achar3D(k), nome = EXERCICIOS[k][0];
+  const botao = animacoes.length ? `<button data-trocar="${k}" class="w-full p-2 text-xs text-esmeralda">${a ? 'Trocar animação' : 'Escolher animação 3D'}</button>` : '';
+  if (!a) return midiaFoto(k) + botao;
+  return `<div class="rounded-2xl bg-white p-2">${img3D(a.gif, nome, 'mx-auto block h-44 w-44')}</div>${credito}${botao}<a class="block p-1 text-center text-xs text-suave underline" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(nome + ' execução correta')}">Ver execução em vídeo</a>`;
+}
+const miniatura = k => { const a = achar3D(k); return a ? img3D(a.image, '', 'h-16 w-16 shrink-0 rounded-xl bg-white') : miniaturaFoto(k); };
+function catalogo3D() {
+  const tipos = [...new Set(animacoes.map(a => a.equipment))].sort(), l = animacoes.filter(a => a.equipment === equip);
+  return `<label class="mb-3 block text-sm">Equipamento (nomes em inglês)<select id="equip" class="campo">${tipos.map(t => `<option ${t === equip ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label><p class="text-xs text-suave">${l.length} exercícios, primeiros 30.</p>` + l.slice(0, 30).map(a => `<details class="py-2"><summary>${esc(a.name)}</summary><div class="rounded-2xl bg-white p-2">${img3D(a.gif, a.name, 'mx-auto block h-44 w-44')}</div>${credito}</details>`).join('');
+}
+function listarTroca() {
+  const q = chave($('q3d').value);
+  $('r3d').innerHTML = animacoes.filter(a => a.equipment === 'body weight' && chave(a.name).includes(q)).slice(0, 20).map(a => `<button data-usar="${a.id}" class="flex w-full items-center gap-3 border-b border-linha py-2 text-left text-sm">${img3D(a.image, '', 'h-14 w-14 rounded-lg bg-white')}${esc(a.name)}</button>`).join('') || '<p class="text-sm">Nada encontrado.</p>';
+}
+let janela;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-trocar],[data-usar],[data-sair3d]'); if (!b) return;
+  if (b.dataset.trocar) {
+    alvoTroca = b.dataset.trocar;
+    if (!janela) { janela = document.createElement('dialog'); janela.className = 'm-auto w-full max-w-md max-h-[85vh] rounded-2xl border border-linha bg-card p-4 text-texto'; document.body.append(janela); }
+    janela.innerHTML = `<div class="flex justify-between"><b>${EXERCICIOS[alvoTroca][0]}</b><button data-sair3d class="p-2 text-suave">Fechar</button></div><input id="q3d" class="campo" placeholder="Buscar em inglês (ex.: push, squat)" value="${(NOMES_3D[alvoTroca]?.[0] || '').split(' ')[0]}"><div id="r3d"></div>${credito}`;
+    listarTroca(); janela.showModal();
+  } else {
+    if (b.dataset.usar) { db.anim = { ...db.anim, [alvoTroca]: b.dataset.usar }; salvar(); redesenhar(); }
+    janela.close();
+  }
+});
+document.addEventListener('input', e => { if (e.target.id === 'q3d') listarTroca(); });
+document.addEventListener('change', e => { if (e.target.id === 'equip') { equip = e.target.value; redesenhar(); } });
+async function carregar3D() {
+  try {
+    animacoes = await cofre(null, 'animacoes').catch(() => null) || [];
+    if (!animacoes.length) {
+      let r;
+      for (const h of HOSTS) { r = await fetch(h + 'data/exercises.json').catch(() => null); if (r?.ok) break; }
+      if (!r?.ok) throw new Error();
+      animacoes = (await r.json()).map(a => ({ id: a.id, name: a.name, equipment: a.equipment, gif: a.gif_url, image: a.image })).filter(a => a.gif);
+      await cofre(animacoes, 'animacoes').catch(() => {});
+    }
+    estado3D = '';
+    if (location.hash === '#treino') redesenhar();
+    const c = await caches.open('fotos-v1');
+    for (const k of Object.keys(NOMES_3D)) { const a = achar3D(k); if (a) for (const p of [a.gif, a.image]) if (!await c.match(urlAnim(p))) await c.add(urlAnim(p)).catch(() => {}); }
+  } catch { estado3D = 'Animações 3D indisponíveis. Abra com internet para baixar.'; }
+}
 function bibliotecaHtml() {
   const grupos = ['Todos', 'Calistenia', 'Catálogo', ...new Set(Object.entries(EXERCICIOS).filter(([k]) => !COM_PESO.includes(k)).map(([, v]) => v[1]))];
   let corpo;
-  if (filtro === 'Catálogo') corpo = `<p class="text-xs text-suave">Peso corporal, nomes originais em inglês (primeiros 40).</p>` + catalogo.slice(0, 40).map(e => `<details class="py-2"><summary>${esc(e.name)}</summary>${quadro(e.images, e.name)}</details>`).join('');
+  if (filtro === 'Catálogo') corpo = catalogo3D();
   else {
     const lista = filtro === 'Calistenia' ? PRONTAS.find(f => f.id === NIVEIS[nivel]).ex : Object.keys(EXERCICIOS).filter(k => !COM_PESO.includes(k) && (filtro === 'Todos' || EXERCICIOS[k][1] === filtro));
     corpo = lista.map(k => ficha(k, EXERCICIOS[k][3])).join('') + (filtro === 'Calistenia' ? `<button data-iniciar="${NIVEIS[nivel]}" class="botao mt-2">▶ Iniciar Treino ${nivel}</button>` : '');
   }
-  return pilulas(grupos.map(g => [g, g]), filtro, 'data-filtro') + (filtro === 'Calistenia' ? pilulas(Object.keys(NIVEIS).map(n => [n, n]), nivel, 'data-nivel') : '') + (estadoFotos ? `<p class="mb-2 text-xs text-amber-300">${estadoFotos}</p>` : '') + `<section class="cartao divide-y divide-linha">${corpo}</section>`;
+  return pilulas(grupos.map(g => [g, g]), filtro, 'data-filtro') + (filtro === 'Calistenia' ? pilulas(Object.keys(NIVEIS).map(n => [n, n]), nivel, 'data-nivel') : '') + (estado3D ? `<p class="mb-2 text-xs text-amber-300">${estado3D}</p>` : '') + `<section class="cartao divide-y divide-linha">${corpo}</section>`;
 }
 
 const telas = { inicio:['Início','home'], avaliacao:['Avaliação','ruler'], nutricao:['Nutrição','utensils'], treino:['Treino','dumbbell'], mais:['Mais','layout-grid'], evolucao:['Evolução','line-chart'], habitos:['Hábitos','droplet'], config:['Configurações','settings'] };
@@ -698,3 +756,4 @@ const configHtml = () => cartao('Inteligência Artificial (Gemini)', `<label cla
 // Inicia só depois de tudo declarado
 desenhar(); rede(); carregarBase();
 carregarCatalogo();
+carregar3D();
