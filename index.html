@@ -9,11 +9,17 @@
 <link rel="icon" href="icon-192.png">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
 <script>
 if (window.tailwind) tailwind.config = { theme: { extend: { colors: {
   grafite:'#0f1211', card:'#191d1c', linha:'#2a302e', esmeralda:'#2ee58a', texto:'#eef2f0', suave:'#98a29e' } } } };
 </script>
-<style>body{background:#0f1211;color:#eef2f0;font-family:Roboto,system-ui,sans-serif}</style>
+<style type="text/tailwindcss">
+.cartao{@apply mb-4 rounded-2xl border border-linha bg-card p-4}
+.campo{@apply mt-1 w-full min-w-0 rounded-xl border border-linha bg-grafite p-3 text-texto}
+.botao{@apply w-full rounded-xl bg-esmeralda p-3 font-semibold text-grafite}
+</style>
+<style>:root{color-scheme:dark}body{background:#0f1211;color:#eef2f0;font-family:Roboto,system-ui,sans-serif}</style>
 </head>
 <body class="antialiased">
 <div class="mx-auto min-h-screen max-w-md px-4 pt-4 pb-28">
@@ -22,7 +28,7 @@ if (window.tailwind) tailwind.config = { theme: { extend: { colors: {
     <div class="flex-1"><h1 id="titulo" class="text-xl font-bold">FitControl Pro</h1><p id="data" class="text-sm text-suave first-letter:uppercase"></p></div>
     <span id="offline" class="hidden text-xs text-amber-300">Offline</span>
   </header>
-  <button id="atualizar" class="hidden mb-4 w-full rounded-xl bg-esmeralda p-3 font-semibold text-grafite">Atualizar para a nova versão</button>
+  <button id="atualizar" class="botao hidden mb-4">Atualizar para a nova versão</button>
   <main id="conteudo"></main>
 </div>
 <nav id="barra" class="fixed inset-x-0 bottom-0 mx-auto flex max-w-md border-t border-linha bg-grafite"></nav>

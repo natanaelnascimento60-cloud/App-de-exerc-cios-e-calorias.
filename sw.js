@@ -1,7 +1,7 @@
 // Mude a versão sempre que alterar qualquer arquivo
-const CACHE = 'fitcontrol-v1';
+const CACHE = 'fitcontrol-v2';
 const LOCAIS = ['./','index.html','app.js','manifest.webmanifest','icon-192.png','icon-512.png'];
-const EXTERNOS = ['https://cdn.tailwindcss.com/3.4.17','https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js'];
+const EXTERNOS = ['https://cdn.tailwindcss.com/3.4.17','https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(async c => {
   await c.addAll(LOCAIS.map(u => new Request(u, { cache: 'reload' })));
