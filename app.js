@@ -22,14 +22,17 @@ function calcular() {
   const m = u.altura / 100, imc = u.peso / (m * m);
   const tmb = 10 * u.peso + 6.25 * u.altura - 5 * u.idade + (u.sexo === 'M' ? 5 : -161);
   const get = tmb * u.ativ, menor = u.idade < 18;
-  let obj = db.objetivo, aviso = '';
+  const min = 18.5 * m * m, max = 24.9 * m * m;
+  const meta = menor ? null : u.pmeta ? Math.max(u.pmeta, min) : Math.min(max, Math.max(min, u.peso));
+  let obj = db.manual || (meta === null ? 'manter' : meta < u.peso - .5 ? 'perder' : meta > u.peso + .5 ? 'ganhar' : 'manter'), aviso = '';
+  if (!menor && u.pmeta && u.pmeta < min) aviso = `O peso desejado ficava abaixo da faixa saudável. Usando ${br(min,1)} kg.`;
   if (menor) { obj = 'manter'; aviso = 'Menores de 18 anos: sem déficit, superávit ou classificação adulta de IMC. Procure um pediatra ou nutricionista.'; }
   else if (obj === 'perder' && imc < 18.5) { obj = 'manter'; aviso = 'Com IMC abaixo de 18,5 o déficit não é indicado. Mostrando a manutenção.'; }
   const minimo = u.sexo === 'M' ? 1500 : 1200;
   let kcal = get + OBJ[obj][1];
   if (obj === 'perder' && kcal < minimo) { kcal = Math.min(minimo, get); aviso = 'Déficit reduzido para respeitar o limite mínimo.'; }
   const p = Math.min(u.peso, 25 * m * m) * OBJ[obj][2], g = kcal * .25 / 9;
-  return { imc, tmb, get, menor, aviso, obj, kcal, p, g, c: Math.max(0, (kcal - p * 4 - g * 9) / 4) };
+  return { meta, imc, tmb, get, menor, aviso, obj, kcal, p, g, c: Math.max(0, (kcal - p * 4 - g * 9) / 4) };
 }
 const consumo = () => db.diario.filter(i => i.d === hoje()).reduce((t, i) => ({ kcal: t.kcal + i.kcal, p: t.p + i.p, c: t.c + i.c, g: t.g + i.g }), { kcal: 0, p: 0, c: 0, g: 0 });
 
@@ -53,7 +56,7 @@ function medidorImc(r) {
   <div class="pointer-events-none absolute -top-1 h-8 w-1 rounded bg-white" style="left:calc(${pos}% - 2px)"></div></div>
   <p id="faixa" class="mt-2 text-sm text-suave">Toque numa cor para ver a faixa. O IMC sozinho não mede composição corporal.</p>`);
 }
-const botoesObj = () => `<div class="mb-4 grid grid-cols-3 gap-2">${Object.entries(OBJ).map(([k, o]) => `<button data-obj="${k}" class="rounded-xl border p-3 text-sm ${db.objetivo === k ? 'border-esmeralda bg-esmeralda font-semibold text-grafite' : 'border-linha bg-card'}">${o[0]}</button>`).join('')}</div>`;
+const botoesObj = () => `<div class="mb-4 grid grid-cols-3 gap-2">${Object.entries(OBJ).map(([k, o]) => `<button data-obj="${k}" class="rounded-xl border p-3 text-sm ${calcular()?.obj === k ? 'border-esmeralda bg-esmeralda font-semibold text-grafite' : 'border-linha bg-card'}">${o[0]}</button>`).join('')}</div>`;
 const metas = r => cartao('Meta diária', `<p class="text-3xl font-bold text-esmeralda">${br(r.kcal)} kcal</p><p class="text-sm text-suave">TMB ${br(r.tmb)} · Gasto diário ${br(r.get)}</p><p class="mt-2">Proteínas ${br(r.p)} g · Carboidratos ${br(r.c)} g · Gorduras ${br(r.g)} g</p>${r.aviso ? `<p class="mt-2 text-sm text-amber-300">${r.aviso}</p>` : ''}<p class="mt-2 text-xs text-suave">Estimativas. Não substituem nutricionista.</p>`);
 
 function roscas(r) {
@@ -86,23 +89,25 @@ const evolucaoHtml = () => cartao('Evolução do peso', (db.pesos.length ? tela(
 let aba = 'resumo';
 const MEDIDAS = [['cintura','Cintura','ruler'],['abdomen','Abdômen','circle-dot'],['quadril','Quadril','move-horizontal'],['braco','Braço','biceps-flexed'],['coxa','Coxa','footprints']];
 const medidaAtual = () => (db.medidas || []).at(-1) || {};
+const um = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const corImc = r => r.menor ? '#98a29e' : r.imc < 18.5 ? '#38bdf8' : r.imc < 25 ? '#2ee58a' : r.imc < 30 ? '#facc15' : '#f87171';
 const faixaImc = i => i < 18.5 ? 'Abaixo do peso' : i < 25 ? 'Normal' : i < 30 ? 'Sobrepeso' : 'Obesidade';
-const anel = (r, cls) => `<div class="relative mx-auto ${cls}"><svg viewBox="0 0 100 100" class="h-full w-full -rotate-90" fill="none" stroke-width="8"><circle cx="50" cy="50" r="44" stroke="#2a302e"/><circle cx="50" cy="50" r="44" stroke="#2ee58a" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, r.imc * 2.5)} 100" style="filter:drop-shadow(0 0 3px #2ee58a)"/></svg>`;
+const anel = (r, cls) => `<div class="relative mx-auto ${cls}"><svg viewBox="0 0 100 100" class="h-full w-full -rotate-90 overflow-visible" fill="none" stroke-width="8"><circle cx="50" cy="50" r="44" stroke="#2a302e"/><circle cx="50" cy="50" r="44" stroke="${corImc(r)}" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, r.imc * 2.5)} 100" style="filter:drop-shadow(0 0 3px ${corImc(r)})"/></svg>`;
 function cartaoImc(r) {
   const u = db.perfil, m2 = (u.altura / 100) ** 2, min = 18.5 * m2, max = 24.9 * m2;
   const dif = u.peso > max ? `Faltam ${br(u.peso - max,1)} kg para a faixa` : u.peso < min ? `Faltam ${br(min - u.peso,1)} kg para a faixa` : 'Dentro da faixa';
   const linha = (t, v, extra = '') => `<div><p class="text-xs text-suave">${t}</p><p class="text-lg font-bold">${v}</p>${extra}</div>`;
-  return `<section class="cartao grid grid-cols-2 items-center gap-3"><div class="text-center">${anel(r,'h-36 w-36')}<div class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-xs">IMC</span><b class="text-3xl">${br(r.imc,1)}</b><span class="text-sm font-semibold text-esmeralda">${r.menor ? '' : faixaImc(r.imc)}</span></div></div><p class="mt-2 text-xs">${r.menor ? 'Avaliação pediátrica' : '18,5 – 24,9'}</p></div>
-  <div class="space-y-2">${linha('Peso Atual', br(u.peso,1) + ' kg')}${r.menor ? '' : linha('Peso de Referência', `${br(min)} – ${br(max)} kg`, `<p class="text-xs text-esmeralda">${dif}</p>`)}${linha('TMB', br(r.tmb) + ' kcal')}${linha('GET', br(r.get) + ' kcal')}</div></section>`;
+  return `<section class="cartao grid grid-cols-2 items-center gap-3"><div class="text-center">${anel(r,'h-36 w-36')}<div class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-xs">IMC</span><b class="text-3xl">${um(r.imc)}</b><span class="text-sm font-semibold" style="color:${corImc(r)}">${r.menor ? '' : faixaImc(r.imc)}</span></div></div><p class="mt-2 text-xs">${r.menor ? 'Avaliação pediátrica' : '18,5 – 24,9'}</p></div>
+  <div class="space-y-2">${linha('Peso Atual', br(u.peso,1) + ' kg')}${r.menor ? '' : linha('Peso de Referência', `${br(min)} – ${br(max)} kg`, `<p class="text-xs" style="color:${corImc(r)}">${dif}</p><p class="text-xs text-suave">Meta: ${um(r.meta)} kg ${u.pmeta ? '(sua escolha)' : '(automática)'}</p>`)}${linha('TMB', br(r.tmb) + ' kcal')}${linha('GET', br(r.get) + ' kcal')}</div></section>`;
 }
 const listaMedidas = () => { const m = medidaAtual(); return `<div class="mb-2 flex items-center justify-between"><h2 class="font-semibold">Medidas Corporais</h2><button data-aba="medidas" class="p-2 text-sm text-esmeralda">Editar</button></div><section class="cartao divide-y divide-linha !py-1">${MEDIDAS.map(([k,n,i]) => `<div class="flex items-center gap-3 py-3">${icone(i)}<span class="flex-1">${n}</span><b>${m[k] ? br(m[k],1) : '–'}</b><span class="text-xs text-suave">cm</span></div>`).join('')}</section>`; };
-const banner = r => `<section class="cartao flex items-center gap-3 !border-esmeralda/60 !bg-esmeralda/10"><span class="text-esmeralda">${icone('circle-check')}</span><p class="text-sm">${r.menor ? '' : `IMC na faixa: ${faixaImc(r.imc).toLowerCase()}. `}Meta ativa (${OBJ[r.obj][0]}): <b>${br(r.kcal)} kcal</b> por dia.${medidaAtual().cintura && !r.menor ? ` Cintura/altura: ${br(medidaAtual().cintura / db.perfil.altura, 2)}.` : ''}</p></section>`;
+const banner = r => `<section class="cartao flex items-center gap-3 " style="border-color:${corImc(r)}"><span style="color:${corImc(r)}">${icone('circle-check')}</span><p class="text-sm">${r.menor ? '' : `IMC na faixa: ${faixaImc(r.imc).toLowerCase()}. `}Meta ativa (${OBJ[r.obj][0]}): <b>${br(r.kcal)} kcal</b> por dia.${medidaAtual().cintura && !r.menor ? ` Cintura/altura: ${br(medidaAtual().cintura / db.perfil.altura, 2)}.` : ''}</p></section>`;
 
 function formPerfil() {
   const u = db.perfil || { sexo: 'M', ativ: 1.2 };
   return `<details class="cartao" ${db.perfil ? '' : 'open'}><summary class="font-semibold">Editar perfil</summary><form id="fPerfil" class="mt-3 grid grid-cols-2 gap-2">${campoNum('peso','Peso (kg)',30,300,u.peso)}${campoNum('altura','Altura (cm)',100,250,u.altura)}${campoNum('idade','Idade',10,100,u.idade,1)}
   <label class="text-sm">Sexo (cálculo)<select class="campo" name="sexo"><option value="M">Masculino</option><option value="F" ${u.sexo === 'F' ? 'selected' : ''}>Feminino</option></select></label>
-  <label class="col-span-2 text-sm">Peso meta em kg (opcional)<input class="campo" name="pmeta" type="number" inputmode="decimal" step="any" min="30" max="300" value="${u.pmeta || ''}"></label>
+  <label class="col-span-2 text-sm">Quer um peso específico? (kg). Vazio = meta automática<input class="campo" name="pmeta" type="number" inputmode="decimal" step="any" min="30" max="300" value="${u.pmeta || ''}"></label>
   <label class="col-span-2 text-sm">Atividade<select class="campo" name="ativ">${ATIV.map(a => `<option value="${a[0]}" ${a[0] == u.ativ ? 'selected' : ''}>${a[1]}</option>`).join('')}</select></label><button class="botao col-span-2">Salvar e calcular</button></form></details>`;
 }
 function avaliacao() {
@@ -118,8 +123,8 @@ function inicio() {
   const bloco = (t, v, sub, extra = '') => `<section class="rounded-2xl border border-linha bg-card p-3"><p class="text-sm">${t}</p><p class="text-xl font-bold">${v}</p><p class="text-xs text-suave">${sub}</p>${extra}</section>`;
   const sem = ultimos7(), dif = sem.length > 1 ? sem.at(-1).p - sem[0].p : null;
   return `<h2 class="mb-3 text-lg font-bold">${hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'}!</h2>` + (r ? '' : vazio) + `<div class="mb-4 grid grid-cols-2 gap-3">
-  ${bloco('Peso Atual', u ? br(u.peso,1) + ' kg' : '–', u?.pmeta ? `Meta: ${br(u.pmeta,1)} kg` : 'Meta não definida')}
-  ${bloco('IMC', r ? br(r.imc,1) : '–', r && !r.menor ? faixaImc(r.imc) : '', r ? anel(r,'mt-1 h-10 w-10') + '</div>' : '')}
+  ${bloco('Peso Atual', u ? br(u.peso,1) + ' kg' : '–', r?.meta ? `Meta: ${um(r.meta)} kg` : '')}
+  ${bloco('IMC', r ? um(r.imc) : '–', r && !r.menor ? `<span style="color:${corImc(r)}">${faixaImc(r.imc)}</span>` : '', r ? anel(r,'mt-1 h-10 w-10') + '</div>' : '')}
   ${bloco('Calorias', br(consumo().kcal) + ' kcal', r ? `Meta: ${br(r.kcal)}` : 'Meta: –')}
   ${bloco('Água', br(agua / 1000, 2) + ' L', 'Meta: 2,5 L', '<div class="mt-2 flex gap-2"><button data-agua="250" class="flex-1 rounded-lg bg-esmeralda p-2 text-xs font-semibold text-grafite">+ 1 copo (250 ml)</button><button data-agua="-250" aria-label="Remover um copo" class="rounded-lg border border-linha px-3">−</button></div>')}
   </div>` + cartao(`Evolução (Últimos 7 dias)${dif === null ? '' : `<span class="float-right text-esmeralda">${dif > 0 ? '+' : ''}${br(dif,1)} kg</span>`}`, sem.length ? '<div class="relative h-32"><canvas id="gMini"></canvas></div>' : '<p class="text-sm text-suave">Sem pesagens nos últimos 7 dias.</p>');
@@ -160,6 +165,7 @@ document.addEventListener('submit', e => {
   const f = Object.fromEntries(new FormData(e.target));
   if (e.target.id === 'fPerfil') {
     db.perfil = { peso: +f.peso, altura: +f.altura, idade: +f.idade, sexo: f.sexo, ativ: +f.ativ, pmeta: +f.pmeta || null };
+    db.manual = null;
     pesar(hoje(), +f.peso);
   } else if (e.target.id === 'fMedidas') {
     const m = { d: hoje() }; MEDIDAS.forEach(([k]) => { if (f[k]) m[k] = +f[k]; });
@@ -180,7 +186,7 @@ document.addEventListener('click', e => {
   }
   const b = e.target.closest('[data-obj],[data-del],[data-delpeso]'); if (!b) return;
   const { obj, del, delpeso } = b.dataset;
-  if (obj) db.objetivo = obj;
+  if (obj) db.manual = obj;
   else if (!confirm('Excluir este registro?')) return;
   else if (del) db.diario = db.diario.filter(i => i.id != del);
   else db.pesos = db.pesos.filter(x => x.d !== delpeso);
