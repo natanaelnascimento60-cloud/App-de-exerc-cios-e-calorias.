@@ -1,0 +1,17 @@
+// Mude a versão sempre que alterar qualquer arquivo
+const CACHE = 'fitcontrol-v1';
+const LOCAIS = ['./','index.html','app.js','manifest.webmanifest','icon-192.png','icon-512.png'];
+const EXTERNOS = ['https://cdn.tailwindcss.com/3.4.17','https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js'];
+
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(async c => {
+  await c.addAll(LOCAIS.map(u => new Request(u, { cache: 'reload' })));
+  await Promise.all(EXTERNOS.map(async u => c.put(u, await fetch(u, { mode: 'no-cors' }))));
+})));
+self.addEventListener('activate', e => e.waitUntil(caches.keys()
+  .then(ks => Promise.all(ks.filter(k => k.startsWith('fitcontrol-') && k !== CACHE).map(k => caches.delete(k))))
+  .then(() => self.clients.claim())));
+self.addEventListener('message', e => { if (e.data === 'atualizar') self.skipWaiting(); });
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(caches.open(CACHE).then(async c => (await c.match(e.request)) || fetch(e.request)));
+});
