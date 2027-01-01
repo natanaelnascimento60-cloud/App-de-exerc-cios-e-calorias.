@@ -203,10 +203,10 @@ function inicio() {
   const r = calcular(), u = db.perfil, agua = (db.agua || {})[hoje()] || 0, hora = new Date().getHours();
   const bloco = (t, v, sub, extra = '') => `<section class="rounded-2xl border border-linha bg-card p-3"><p class="text-sm">${t}</p><p class="text-xl font-bold">${v}</p><p class="text-xs text-suave">${sub}</p>${extra}</section>`;
   const sem = ultimos7(), dif = sem.length > 1 ? sem.at(-1).p - sem[0].p : null;
-  return `<h2 class="mb-3 text-lg font-bold">${hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'}!</h2>` + (r ? '' : vazio) + `<div class="mb-4 grid grid-cols-2 gap-3">
+  return resumoTreino(r) + `<h2 class="mb-3 text-lg font-bold">${hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'}!</h2>` + (r ? '' : vazio) + `<div class="mb-4 grid grid-cols-2 gap-3">
   ${bloco('Peso Atual', u ? br(u.peso,1) + ' kg' : '–', r?.meta ? `Meta: ${um(r.meta)} kg` : '')}
   ${bloco('IMC', r ? um(r.imc) : '–', r && !r.menor ? `<span style="color:${corImc(r)}">${faixaImc(r.imc)}</span>` : '', r ? anel(r,'mt-1 h-10 w-10') + '</div>' : '')}
-  ${bloco('Calorias', br(consumo().kcal) + ' kcal', r ? `Meta: ${br(r.kcal)}` : 'Meta: –')}
+  ${bloco('Calorias', br(consumo().kcal) + ' kcal', r ? `Meta: ${br(r.kcal + (db.somaTreino ? gastoHoje() : 0))}` : 'Meta: –')}
   ${bloco('Água', br(agua / 1000, 2) + ' L', 'Meta: 2,5 L', '<div class="mt-2 flex gap-2"><button data-agua="250" class="flex-1 rounded-lg bg-esmeralda p-2 text-xs font-semibold text-grafite">+ 1 copo (250 ml)</button><button data-agua="-250" aria-label="Remover um copo" class="rounded-lg border border-linha px-3">−</button></div>')}
   </div>` + cartao(`Evolução (Últimos 7 dias)${dif === null ? '' : `<span class="float-right text-esmeralda">${dif > 0 ? '+' : ''}${br(dif,1)} kg</span>`}`, sem.length ? '<div class="relative h-32"><canvas id="gMini"></canvas></div>' : '<p class="text-sm text-suave">Sem pesagens nos últimos 7 dias.</p>');
 }
@@ -291,6 +291,145 @@ document.addEventListener('click', e => {
   else modal.close();
 });
 
+// ===== Treino em casa =====
+// Poses: [x da cabeça, y da cabeça, traçado do corpo]
+const POSES = {
+  rosca:[46,9,'M46 15L46 36L42 55M46 36L54 55M46 21L47 33L60 27M58 20h8v8h-8z'],
+  flexao:[22,22,'M27 27L58 36L88 50M30 28L30 50'], agacha:[52,12,'M50 18L40 36L60 40L52 55M50 22L74 24'], afundo:[50,9,'M50 15L50 33L68 41L68 55M50 33L40 52L22 52M50 20L58 30'],
+  prancha:[20,30,'M26 34L60 40L90 50M28 35L28 50L40 50'], ponte:[14,46,'M20 49L48 32L66 30L70 52M20 49L40 52'], abdominal:[30,28,'M35 33L50 50L66 32L78 52M37 34L55 30'],
+  polichinelo:[50,11,'M50 17L50 35L32 55M50 35L68 55M50 22L30 6M50 22L70 6'], remada:[32,18,'M37 22L60 32L56 55M60 32L68 55M42 24L48 42L56 34'], pike:[34,40,'M38 38L56 14L82 52M39 37L24 52'],
+  mergulho:[42,14,'M42 20L44 38L68 36L72 54M42 23L28 30L28 40M20 40L34 40L34 55'], superman:[20,30,'M26 35L58 44L88 32M28 35L8 28'], joelho:[50,9,'M50 15L50 34L48 55M50 34L68 32L66 46M50 20L62 28L66 18'], escalador:[22,20,'M27 25L56 32L88 50M56 32L48 44L56 50M30 26L30 50']
+};
+const desenho = p => { const [x, y, d] = POSES[p]; return `<svg viewBox="0 0 100 60" class="h-16 w-24 shrink-0 rounded-xl bg-grafite" fill="none" stroke="#2ee58a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 57H94" stroke="#2a302e"/><circle cx="${x}" cy="${y}" r="5"/><path d="${d}"/></svg>`; };
+// [nome, músculo, pose, séries, repetições, descanso (s), dica]
+const EXERCICIOS = {
+  flexao:['Flexão de braços','Peito','flexao',3,'8–12',60,'Corpo em linha reta. Se precisar, apoie os joelhos.'],
+  aberta:['Flexão aberta','Peito','flexao',3,'8–12',60,'Mãos um pouco além dos ombros, cotovelos a 45°.'],
+  pike:['Flexão pike','Ombros','pike',3,'6–10',60,'Quadril alto. Desça a cabeça com controle.'],
+  mergulho:['Tríceps na cadeira','Tríceps','mergulho',3,'8–12',60,'Use cadeira firme encostada na parede.'],
+  remada:['Remada com mochila','Costas','remada',3,'10–15',60,'Coluna neutra. Puxe os cotovelos para trás.'],
+  superman:['Superman','Costas','superman',3,'12',45,'Eleve braços e pernas sem forçar o pescoço.'],
+  rosca:['Rosca com mochila','Bíceps','rosca',3,'10–15',45,'Cotovelos junto ao corpo, sem balançar.'],
+  agacha:['Agachamento','Pernas','agacha',3,'12–15',60,'Calcanhares no chão, joelhos na direção dos pés.'],
+  afundo:['Afundo','Pernas','afundo',3,'10 cada',60,'Tronco ereto. Desça na vertical.'],
+  ponte:['Ponte de glúteos','Glúteos','ponte',3,'15',45,'Contraia o glúteo no alto, sem arquear a lombar.'],
+  prancha:['Prancha','Core','prancha',3,'30 s',45,'Abdômen firme e quadril alinhado.'],
+  abdominal:['Abdominal curto','Core','abdominal',3,'15',45,'Suba as escápulas sem puxar a nuca.'],
+  escalador:['Escalador','Core','escalador',3,'30 s',30,'Ombros sobre as mãos, ritmo controlado.'],
+  polichinelo:['Polichinelo','Cardio','polichinelo',3,'40 s',20,'Aterrisse suave, joelhos soltos.'],
+  joelho:['Corrida com joelho alto','Cardio','joelho',3,'30 s',20,'Tronco ereto e braços ativos.']
+};
+const PRONTAS = [
+  { id:'A', n:'Treino A: Peito, Ombros e Tríceps', nivel:'Iniciante/intermediário · força', met:3.8, ex:['flexao','aberta','pike','mergulho'] },
+  { id:'B', n:'Treino B: Costas e Bíceps', nivel:'Iniciante · força', met:3.8, ex:['remada','superman','rosca'] },
+  { id:'C', n:'Treino C: Pernas e Glúteos', nivel:'Iniciante · força', met:3.8, ex:['agacha','afundo','ponte'] },
+  { id:'D', n:'Treino D: Abdômen e Core', nivel:'Iniciante · resistência', met:3.8, ex:['prancha','abdominal','escalador','superman'] },
+  { id:'H', n:'HIIT Queima Rápida 15 min', nivel:'Intermediário · condicionamento', met:8, ex:['polichinelo','joelho','escalador','agacha'], s:4 }
+];
+let abaT = 'treinos', filtro = 'Todos', fimDescanso = 0, audio = null;
+const fichas = () => [...PRONTAS, ...(db.fichas || [])];
+const series = (f, k) => f.s || EXERCICIOS[k][3];
+const gastoHoje = () => (db.treinos || []).filter(t => t.d === hoje()).reduce((a, t) => a + t.kcal, 0);
+const pilulas = (lista, ativo, attr) => `<div class="mb-4 flex gap-1 overflow-x-auto rounded-full border border-linha bg-card p-1">${lista.map(([k, n]) => `<button ${attr}="${k}" class="flex-1 whitespace-nowrap rounded-full px-3 py-2 text-sm ${ativo === k ? 'bg-esmeralda font-semibold text-grafite' : ''}">${n}</button>`).join('')}</div>`;
+const ficha = (k, s) => { const [n, m, p, , rep, desc, dica] = EXERCICIOS[k]; return `<div class="flex gap-3 py-3">${desenho(p)}<div class="text-sm"><b>${n}</b><p class="text-esmeralda">${s} × ${rep} · descanso ${desc} s</p><p class="text-xs text-suave">${m}. ${dica}</p></div></div>`; };
+function semanaTreino() {
+  return semana().map(x => { const l = (db.treinos || []).filter(t => t.d === x.d); return { d: x.d, kcal: l.reduce((a, t) => a + t.kcal, 0), feito: l.length > 0 }; });
+}
+function sequencia() {
+  const dias = new Set((db.treinos || []).map(t => t.d)), d = new Date();
+  if (!dias.has(hoje())) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (dias.has(d.toLocaleDateString('en-CA'))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+const cartaoSequencia = () => { const n = sequencia(); return `<section class="cartao"><p class="flex items-center gap-2"><span class="text-esmeralda">${icone('flame')}</span>Sequência atual <b class="text-2xl text-esmeralda">${n} ${n === 1 ? 'dia' : 'dias'}</b></p><div class="mt-3 grid grid-cols-7 text-center text-xs">${semanaTreino().map(x => `<div><p>${'DSTQQSS'[new Date(x.d + 'T12:00').getDay()]}</p><p class="${x.feito ? 'text-esmeralda' : 'text-suave'}">${x.feito ? '✓' : '○'}</p></div>`).join('')}</div></section>`; };
+const resumoTreino = r => `<section class="cartao"><a href="#treino" class="flex items-center justify-between"><span>${db.ativo ? 'Treino em andamento' : 'Treino de hoje'}<br><b class="text-esmeralda">${br(gastoHoje())} kcal gastas</b></span>${icone('chevron-right')}</a>${r && gastoHoje() ? `<label class="mt-2 flex items-center gap-2 text-xs text-suave"><input id="somaTreino" type="checkbox" ${db.somaTreino ? 'checked' : ''}>Somar à meta de calorias (seu nível de atividade já pode incluir o treino)</label>` : ''}</section>`;
+
+function execucao() {
+  const a = db.ativo, f = a.ficha;
+  return `<section class="cartao"><p class="text-sm text-suave">Treino em andamento</p><h2 class="text-lg font-bold">${esc(f.n)}</h2></section>` + f.ex.map(k => `<section class="cartao">${ficha(k, series(f, k))}<div class="flex gap-2">${Array.from({ length: series(f, k) }, (_, i) => `<button data-serie="${k}-${i}" aria-pressed="${!!a.feitos[k + '-' + i]}" class="flex-1 rounded-xl border p-3 ${a.feitos[k + '-' + i] ? 'border-esmeralda bg-esmeralda font-bold text-grafite' : 'border-linha'}">${a.feitos[k + '-' + i] ? '✓' : 'Série ' + (i + 1)}</button>`).join('')}</div></section>`).join('') + '<button data-finalizar class="botao">Finalizar treino</button><button data-cancelar class="w-full p-3 text-sm text-red-300">Cancelar treino</button>';
+}
+function treinoHtml() {
+  if (db.ativo) return execucao();
+  const abas = pilulas([['treinos','Treinos'],['exercicios','Exercícios'],['historico','Histórico']], abaT, 'data-abat');
+  if (abaT === 'exercicios') {
+    const musculos = ['Todos', ...new Set(Object.values(EXERCICIOS).map(e => e[1]))];
+    return abas + pilulas(musculos.map(m => [m, m]), filtro, 'data-filtro') + `<section class="cartao divide-y divide-linha">${Object.entries(EXERCICIOS).filter(([, e]) => filtro === 'Todos' || e[1] === filtro).map(([k, e]) => ficha(k, e[3])).join('')}</section>`;
+  }
+  if (abaT === 'historico') {
+    const l = (db.treinos || []).slice().reverse();
+    return abas + cartaoSequencia() + cartao('Calorias queimadas (7 dias)', tela('gTreino')) + (l.length ? cartao('Foco muscular (séries)', tela('gMusc')) : '') + cartao('Treinos concluídos', l.slice(0, 30).map(t => `<div class="flex items-center justify-between gap-2 py-2 text-sm"><span><b>${esc(t.nome)}</b><br>${dataBr(t.d)} · ${t.min} min · ${t.series} séries · ${br(t.kcal)} kcal</span><button data-deltreino="${t.id}" class="p-2 text-red-300">Excluir</button></div>`).join('') || '<p class="text-sm text-suave">Conclua um treino para vê-lo aqui.</p>');
+  }
+  return abas + cartaoSequencia() + fichas().map(f => `<details class="cartao"><summary class="flex items-center gap-3">${desenho(EXERCICIOS[f.ex[0]][2])}<span><b>${esc(f.n)}</b><br><span class="text-xs text-suave">${f.nivel} · ${f.ex.length} exercícios</span></span></summary><div class="divide-y divide-linha">${f.ex.map(k => ficha(k, series(f, k))).join('')}</div><button data-iniciar="${f.id}" class="botao mt-2">▶ Iniciar Treino</button>${f.meu ? `<button data-delficha="${f.id}" class="w-full p-2 text-sm text-red-300">Excluir ficha</button>` : ''}</details>`).join('') +
+    `<details class="cartao"><summary class="font-semibold text-esmeralda">+ Montar Treino Personalizado</summary><form id="fFicha" class="mt-3 space-y-2"><label class="block text-sm">Nome<input class="campo" name="n" maxlength="40" required></label><label class="block text-sm">Séries por exercício<input class="campo" name="s" type="number" min="1" max="6" value="3" required></label>${Object.entries(EXERCICIOS).map(([k, e]) => `<label class="flex gap-2 text-sm"><input type="checkbox" name="ex" value="${k}">${e[0]} (${e[1]})</label>`).join('')}<button class="botao">Salvar ficha</button></form></details><p class="text-xs text-suave">Aqueça antes. Pare se sentir dor. Com lesão ou condição de saúde, procure um profissional.</p>`;
+}
+function graficosTreino() {
+  const sem = semanaTreino();
+  grafico('gTreino', 'bar', { labels: sem.map(x => dataBr(x.d).slice(0,5)), datasets: [{ label: 'kcal', data: sem.map(x => Math.round(x.kcal)), backgroundColor: '#2ee58a', borderRadius: 8 }] });
+  const g = {};
+  (db.treinos || []).forEach(t => Object.entries(t.grupos).forEach(([m, n]) => { g[m] = (g[m] || 0) + n; }));
+  grafico('gMusc', 'doughnut', { labels: Object.keys(g), datasets: [{ data: Object.values(g), backgroundColor: ['#2ee58a','#1fb86c','#a7f3d0','#15803d','#6ee7b7','#4b5f55','#d1fae5','#0f5132'], borderWidth: 0 }] });
+}
+
+// Cronômetro de descanso (usa horário final, então não atrasa em segundo plano)
+const barraDescanso = () => {
+  let b = $('descanso');
+  if (!b) { b = document.createElement('div'); b.id = 'descanso'; b.className = 'fixed inset-x-3 bottom-20 z-20 mx-auto hidden max-w-md rounded-2xl border border-esmeralda bg-card p-3'; b.innerHTML = '<p class="text-center">Descanso <b id="relogio" class="text-3xl text-esmeralda"></b></p><div class="mt-2 flex gap-2"><button data-mais class="flex-1 rounded-xl border border-linha p-3">+15 s</button><button data-pular class="botao flex-1">Pular descanso</button></div>'; document.body.append(b); }
+  return b;
+};
+function tique() {
+  if (!fimDescanso) return;
+  const s = Math.ceil((fimDescanso - Date.now()) / 1000);
+  if (s > 0) return $('relogio').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  pararDescanso(); navigator.vibrate?.([200, 100, 200]);
+  if (audio) { const o = audio.createOscillator(), v = audio.createGain(); o.frequency.value = 880; v.gain.value = .15; o.connect(v).connect(audio.destination); o.start(); o.stop(audio.currentTime + .4); }
+}
+function descansar(seg) { fimDescanso = Date.now() + seg * 1000; barraDescanso().classList.remove('hidden'); tique(); }
+function pararDescanso() { fimDescanso = 0; $('descanso')?.classList.add('hidden'); }
+setInterval(tique, 250);
+
+function finalizar() {
+  const a = db.ativo, feitas = Object.keys(a.feitos), total = a.ficha.ex.reduce((n, k) => n + series(a.ficha, k), 0);
+  if (!feitas.length) return alert('Marque ao menos uma série.');
+  if (feitas.length < total && !confirm('Ainda há séries em aberto. Finalizar mesmo assim?')) return;
+  const min = Math.min(180, Math.max(1, Math.round((Date.now() - a.ini) / 60000))), peso = db.perfil?.peso;
+  const grupos = {}; feitas.forEach(x => { const m = EXERCICIOS[x.split('-')[0]][1]; grupos[m] = (grupos[m] || 0) + 1; });
+  const kcal = peso ? Math.round(a.ficha.met * peso * min / 60) : 0;
+  db.treinos = [...(db.treinos || []), { id: Date.now(), d: hoje(), nome: a.ficha.n, min, series: feitas.length, kcal, grupos }];
+  delete db.ativo; pararDescanso(); salvar(); abaT = 'historico'; redesenhar(); scrollTo(0, 0);
+  alert(peso ? `Treino concluído: ${min} min, cerca de ${kcal} kcal.` : 'Treino salvo. Preencha seu perfil para estimar calorias.');
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-abat],[data-filtro],[data-iniciar],[data-serie],[data-finalizar],[data-cancelar],[data-mais],[data-pular],[data-delficha],[data-deltreino]'); if (!b) return;
+  const d = b.dataset;
+  if (d.mais !== undefined) { fimDescanso += 15000; return tique(); }
+  if (d.pular !== undefined) return pararDescanso();
+  if (d.finalizar !== undefined) return finalizar();
+  if (d.abat) abaT = d.abat;
+  else if (d.filtro) filtro = d.filtro;
+  else if (d.iniciar) {
+    db.ativo = { ficha: fichas().find(f => f.id === d.iniciar), ini: Date.now(), feitos: {} };
+    try { audio = audio || new AudioContext(); } catch {}
+  } else if (d.serie) {
+    const f = db.ativo.feitos;
+    if (f[d.serie]) { delete f[d.serie]; pararDescanso(); }
+    else { f[d.serie] = 1; try { audio = audio || new AudioContext(); audio.resume(); } catch {} descansar(EXERCICIOS[d.serie.split('-')[0]][5]); }
+  } else if (d.cancelar !== undefined) { if (!confirm('Cancelar sem salvar?')) return; delete db.ativo; pararDescanso(); }
+  else if (!confirm('Excluir?')) return;
+  else if (d.delficha) db.fichas = db.fichas.filter(f => f.id !== d.delficha);
+  else db.treinos = db.treinos.filter(t => t.id != d.deltreino);
+  salvar(); redesenhar();
+  if (d.iniciar) scrollTo(0, 0);
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'fFicha') return;
+  const f = new FormData(e.target), ex = f.getAll('ex');
+  if (!ex.length) return alert('Escolha ao menos um exercício.');
+  db.fichas = [...(db.fichas || []), { id: 'M' + Date.now(), n: f.get('n').trim(), nivel: 'Personalizado', met: 3.8, ex, s: +f.get('s'), meu: true }];
+  salvar(); redesenhar();
+});
+document.addEventListener('change', e => { if (e.target.id === 'somaTreino') { db.somaTreino = e.target.checked; salvar(); redesenhar(); } });
+
 const telas = { inicio:['Início','home'], avaliacao:['Avaliação','ruler'], nutricao:['Nutrição','utensils'], treino:['Treino','dumbbell'], mais:['Mais','layout-grid'], evolucao:['Evolução','line-chart'], habitos:['Hábitos','droplet'], config:['Configurações','settings'] };
 const extras = ['evolucao','habitos','config'];
 const icone = n => `<i data-lucide="${n}"></i>`;
@@ -301,11 +440,12 @@ function desenhar() {
   $('topo').innerHTML = id === 'inicio' ? icone('dumbbell') : `<a href="#inicio" aria-label="Voltar">${icone('arrow-left')}</a>`;
   $('conteudo').innerHTML =
     id === 'inicio' ? inicio() : id === 'avaliacao' ? avaliacao() : id === 'nutricao' ? nutricao() : id === 'evolucao' ? evolucaoHtml()
-    : id === 'config' ? configHtml() : id === 'mais' ? extras.map(k => `<a href="#${k}" class="cartao flex gap-3">${icone(telas[k][1])}${telas[k][0]}</a>`).join('')
+    : id === 'treino' ? treinoHtml() : id === 'config' ? configHtml() : id === 'mais' ? extras.map(k => `<a href="#${k}" class="cartao flex gap-3">${icone(telas[k][1])}${telas[k][0]}</a>`).join('')
     : '<section class="cartao text-center text-suave">Este módulo chega nas próximas etapas.</section>';
   $('barra').innerHTML = ['inicio','avaliacao','nutricao','treino','mais'].map(k => `<a href="#${k}" class="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-xs ${k === id || (k === 'mais' && extras.includes(id)) ? 'text-esmeralda' : 'text-suave'}">${icone(telas[k][1])}${telas[k][0]}</a>`).join('');
   if (r) roscas(r);
   linhaPeso();
+  graficosTreino();
   const sem = semana();
   grafico('gSemana', 'bar', { labels: sem.map(x => dataBr(x.d).slice(0,5)), datasets: [{ label: 'Consumido (kcal)', data: sem.map(x => Math.round(x.kcal)), backgroundColor: '#2ee58a' }, ...(r ? [{ type: 'line', label: 'Meta atual', data: sem.map(() => Math.round(r.kcal)), borderColor: '#98a29e', pointRadius: 0 }] : [])] });
   grafico('gSemMac', 'bar', { labels: sem.map(x => dataBr(x.d).slice(0,5)), datasets: [['Proteínas','p'],['Carboidratos','c'],['Gorduras','g']].map(([label, k], i) => ({ label, data: sem.map(x => Math.round(x[k])), backgroundColor: CORES[i] })) });
@@ -357,7 +497,6 @@ const rede = () => $('offline').classList.toggle('hidden', navigator.onLine);
 $('data').textContent = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' });
 addEventListener('hashchange', () => { desenhar(); scrollTo(0, 0); });
 addEventListener('online', rede); addEventListener('offline', rede);
-desenhar(); rede(); carregarBase();
 
 if ('serviceWorker' in navigator) {
   const jaControlado = !!navigator.serviceWorker.controller;
@@ -488,3 +627,7 @@ document.addEventListener('click', async e => {
   }
 });
 const configHtml = () => cartao('Inteligência Artificial (Gemini)', `<label class="text-sm">Chave API do Google AI Studio<input id="iaChave" class="campo" type="password" autocomplete="off" placeholder="${chaveIA() ? 'Chave salva' : 'Cole sua chave'}"></label><label class="mt-2 block text-sm">Modelo<input id="iaModelo" class="campo" value="${esc(modeloIA())}"></label><div class="mt-3 space-y-2"><button data-ia-salvar class="botao">Salvar</button><button data-ia-testar class="botao">Testar Conexão</button><button data-ia-apagar class="w-full p-2 text-sm text-red-300">Apagar chave</button></div><p id="iaStatus" class="text-sm"></p><p class="mt-2 text-xs text-suave">A chave fica só neste navegador. Não a publique no GitHub.</p>`);
+
+
+// Inicia só depois de tudo declarado
+desenhar(); rede(); carregarBase();
