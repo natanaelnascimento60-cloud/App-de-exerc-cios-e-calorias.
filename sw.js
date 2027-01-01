@@ -1,5 +1,5 @@
 // Mude a versão sempre que alterar qualquer arquivo
-const CACHE = 'fitcontrol-v4';
+const CACHE = 'fitcontrol-v5';
 const LOCAIS = ['./','index.html','app.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 const EXTERNOS = ['https://cdn.tailwindcss.com/3.4.17','https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js','https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js'];
 

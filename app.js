@@ -12,7 +12,35 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '
 const ALIMENTOS = [
 ['Arroz branco cozido',128,2.5,28.1,.2],['Arroz integral cozido',124,2.6,25.8,1],['Feijão carioca cozido',76,4.8,13.6,.5],['Feijão preto cozido',77,4.5,14,.5],['Peito de frango grelhado',159,32,0,2.5],['Coxa de frango sem pele cozida',167,26.9,0,5.8],['Patinho grelhado',219,35.9,0,7.3],['Acém moído cozido',212,26.7,0,10.9],['Tilápia grelhada',128,26,0,2.7],['Ovo cozido',146,13.3,.6,9.5],
 ['Pão francês',300,8,58.6,3.1],['Pão de forma integral',253,9.4,49.9,3.7],['Tapioca (goma)',240,0,60,0],['Cuscuz de milho cozido',113,2.2,25.3,.7],['Aveia em flocos',394,13.9,66.6,8.5],['Macarrão cozido',158,5.8,30.9,.9],['Batata cozida',52,1.2,11.9,0],['Batata-doce cozida',77,.6,18.4,.1],['Mandioca cozida',125,.6,30.1,.3],['Banana prata',98,1.3,26,.1],
-['Maçã',56,.3,15.2,0],['Mamão papaia',40,.5,10.4,.1],['Laranja pera',37,1,8.9,.1],['Leite integral',60,3,4.5,3.2],['Iogurte natural',51,4.1,1.9,3],['Queijo minas frescal',264,17.4,3.2,20.2],['Queijo muçarela',330,22.6,3,25.2],['Alface',11,1.3,1.7,.2],['Tomate',15,1.1,3.1,.2],['Azeite de oliva',884,0,0,100]];
+['Maçã',56,.3,15.2,0],['Mamão papaia',40,.5,10.4,.1],['Laranja pera',37,1,8.9,.1],['Leite integral',60,3,4.5,3.2],['Iogurte natural',51,4.1,1.9,3],['Queijo minas frescal',264,17.4,3.2,20.2],['Queijo muçarela',330,22.6,3,25.2],['Alface',11,1.3,1.7,.2],['Tomate',15,1.1,3.1,.2],['Azeite de oliva',884,0,0,100],
+['Queijo coalho',298,21,3,22.5],
+['Feijoada',117,8.7,11.6,6.5],
+['Farofa pronta',406,2.1,80,9],
+['Farinha de mandioca',361,1.6,88,.3],
+['Lentilha cozida',93,6.3,16.3,.5],
+['Grão-de-bico cozido',164,8.9,27.4,2.6],
+['Linguiça toscana grelhada',296,23,0,22],
+['Lombo suíno assado',210,35.7,0,6.4],
+['Sardinha em conserva',285,15.9,0,24],
+['Atum em água',116,26,0,1],
+['Presunto',128,14,2,7],
+['Requeijão',257,9.6,2.4,23.4],
+['Manteiga',726,.4,0,82],
+['Margarina',596,0,0,67],
+['Leite desnatado',35,3.4,5,.1],
+['Whey protein (confira o rótulo)',400,75,10,6],
+['Pão de queijo',363,5,34,25],
+['Biscoito cream cracker',432,10,69,14],
+['Abacate',96,1.2,6,8.4],
+['Abacaxi',48,.9,12.3,.1],
+['Manga',64,.4,16.7,.2],
+['Melancia',33,.9,8.1,0],
+['Cenoura crua',34,1.3,7.7,.2],
+['Brócolis cozido',25,2.1,4.4,.5],
+['Abóbora cozida',48,1.4,10.8,.7],
+['Açúcar',387,0,99.6,0],
+['Café sem açúcar',9,.7,1.5,.1],
+['Amendoim torrado',606,22.5,18.7,54]];
 const alimentos = () => [...ALIMENTOS, ...db.custom];
 const OBJ = { perder: ['Perder peso', -450, 1.8], manter: ['Manter', 0, 1.6], ganhar: ['Ganhar massa', 350, 2] };
 const ATIV = [[1.2,'Sedentário (pouco movimento)'],[1.375,'Leve (1 a 3 treinos/semana)'],[1.55,'Moderado (3 a 5 treinos/semana)'],[1.725,'Intenso (6 a 7 treinos/semana)'],[1.9,'Muito intenso (trabalho físico e treino)']];
@@ -131,13 +159,73 @@ function inicio() {
 }
 const ultimos7 = () => { const d = new Date(); d.setDate(d.getDate() - 6); const ini = d.toLocaleDateString('en-CA'); return db.pesos.filter(x => x.d >= ini && x.d <= hoje()); };
 
-function nutricao() {
-  const r = calcular(), itens = db.diario.filter(i => i.d === hoje());
-  return (r ? botoesObj() + cartao('Calorias de hoje', tela('gKcal') + '<p id="resta" class="mt-2 text-center"></p>') + cartao('Macronutrientes consumidos', tela('gMacro')) + cartao('Meta vs. consumido', tela('gBarra')) : vazio) +
-  cartao('Adicionar alimento', `<form id="fItem" class="grid gap-2"><select class="campo" name="ref"><option>Café da Manhã</option><option>Almoço</option><option>Jantar</option><option>Lanches</option></select><select class="campo" name="a">${alimentos().map((a, i) => `<option value="${i}">${esc(a[0])}</option>`).join('')}</select>${campoNum('g','Quantidade (g ou ml)',1,3000,100)}<button class="botao">Adicionar</button></form>`) +
-  ['Café da Manhã','Almoço','Jantar','Lanches'].map(ref => { const l = itens.filter(i => i.ref === ref); return cartao(`${ref}: ${br(l.reduce((s, i) => s + i.kcal, 0))} kcal`, l.map(i => `<div class="flex justify-between gap-2 py-1 text-sm"><span>${esc(i.nome)}, ${br(i.gramas)} g, ${br(i.kcal)} kcal</span><button data-del="${i.id}" class="text-red-300">Excluir</button></div>`).join('') || '<p class="text-sm text-suave">Nada registrado.</p>'); }).join('') +
-  cartao('Cadastrar alimento (valores por 100 g)', `<form id="fCustom" class="grid grid-cols-2 gap-2"><label class="col-span-2 text-sm">Nome<input class="campo" name="n" maxlength="40" required></label>${campoNum('k','Calorias',0,900)}${campoNum('p','Proteínas (g)',0,100)}${campoNum('c','Carboidratos (g)',0,100)}${campoNum('g','Gorduras (g)',0,100)}<button class="botao col-span-2">Cadastrar</button></form>`);
+let abaN = 'hoje', modal, escolhido = null, refeicao = 'Café da Manhã';
+const REFS = ['Café da Manhã','Almoço','Jantar','Lanches'];
+const UNIDADES = { 'Ovo cozido':[50,'ovo'], 'Pão francês':[50,'pão'], 'Pão de forma integral':[25,'fatia'], 'Banana prata':[70,'banana'], 'Maçã':[130,'maçã'], 'Laranja pera':[140,'laranja'], 'Leite integral':[200,'copo'], 'Leite desnatado':[200,'copo'], 'Iogurte natural':[170,'pote'], 'Azeite de oliva':[8,'colher de sopa'], 'Queijo muçarela':[20,'fatia'], 'Pão de queijo':[25,'unidade'], 'Biscoito cream cracker':[7,'biscoito'], 'Whey protein (confira o rótulo)':[30,'scoop'] };
+const CORES = ['#38bdf8','#fb923c','#facc15'];
+const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const somar = l => l.reduce((t, i) => t + i.kcal, 0);
+const linhaItem = i => `<div class="flex items-center justify-between gap-2 py-1 text-sm"><span>${esc(i.nome)}, ${br(i.gramas)} g, ${br(i.kcal)} kcal</span><button data-del="${i.id}" class="p-2 text-red-300">Excluir</button></div>`;
+const barraPct = (v, cor) => `<div class="h-3 overflow-hidden rounded-full bg-linha"><div class="h-full rounded-full" style="width:${Math.min(100, Math.max(0, v))}%;background:${cor}"></div></div>`;
+
+function cartaoAnel(r) {
+  const t = consumo(), gr = [t.p, t.c, t.g], kc = [t.p * 4, t.c * 4, t.g * 9], soma = kc[0] + kc[1] + kc[2], base = Math.max(r?.kcal || 0, soma) || 1;
+  let acc = 0;
+  const arcos = kc.map((v, i) => { const len = v / base * 100, a = `<circle cx="50" cy="50" r="42" stroke="${CORES[i]}" pathLength="100" stroke-dasharray="${len} 100" stroke-dashoffset="${-acc}"/>`; acc += len; return len ? a : ''; }).join('');
+  return `<section class="cartao flex items-center gap-4"><div class="relative h-36 w-36 shrink-0"><svg viewBox="0 0 100 100" class="h-full w-full -rotate-90" fill="none" stroke-width="12"><circle cx="50" cy="50" r="42" stroke="#2a302e"/>${arcos}</svg><div class="absolute inset-0 flex flex-col items-center justify-center"><b class="text-2xl">${br(t.kcal)}</b><span class="text-sm">kcal</span></div></div>
+  <div class="space-y-2">${['Proteínas','Carboidratos','Gorduras'].map((n, i) => `<div class="flex gap-2"><span class="mt-1 h-3 w-3 shrink-0 rounded-full" style="background:${CORES[i]}"></span><p class="text-xs">${n}<br><b class="text-base">${br(gr[i])} g</b>${r ? ` <span class="text-suave">/ ${br([r.p, r.c, r.g][i])} g</span>` : ''}<br><span class="text-suave">${br(soma ? kc[i] / soma * 100 : 0)}% das calorias</span></p></div>`).join('')}</div></section>`;
 }
+function hojeHtml(r) {
+  const t = consumo(), itens = db.diario.filter(i => i.d === hoje()), agua = (db.agua || {})[hoje()] || 0, saldo = r ? r.kcal - t.kcal : 0;
+  return cartaoAnel(r) + (r ? `<div class="mb-4"><p class="mb-2 flex justify-between text-sm"><span>Saldo Calórico</span><b class="${saldo < 0 ? 'text-red-400' : 'text-esmeralda'}">${saldo >= 0 ? `Restam ${br(saldo)} kcal` : `${br(-saldo)} kcal acima da meta`}</b></p>${barraPct(t.kcal / r.kcal * 100, saldo < 0 ? '#f87171' : '#2ee58a')}</div>` : vazio) +
+  `<div class="mb-2 flex items-center justify-between"><h2 class="font-semibold">Refeições do Dia</h2><button data-add="" aria-label="Adicionar alimento" class="rounded-full bg-esmeralda p-2 text-grafite">${icone('plus')}</button></div><section class="cartao divide-y divide-linha !py-1">${REFS.map((ref, n) => { const l = itens.filter(i => i.ref === ref); return `<button data-add="${ref}" class="flex w-full items-center gap-3 py-3 text-left"><span class="text-esmeralda">${icone(['coffee','utensils','soup','apple'][n])}</span><span class="min-w-0 flex-1"><b class="block text-sm">${ref}</b><span class="block truncate text-xs text-suave">${l.map(i => esc(i.nome)).join(', ') || 'Toque para adicionar'}</span></span><span class="text-sm text-esmeralda">${br(somar(l))} kcal</span>${icone('chevron-right')}</button>`; }).join('')}</section>` +
+  `<section class="cartao flex items-center gap-3"><span class="text-sky-400">${icone('droplet')}</span><div class="flex-1"><p class="text-sm">Água Consumida</p><p class="mb-1 font-bold">${br(agua / 1000, 2)} L / 2,5 L</p>${barraPct(agua / 25, '#38bdf8')}</div><button data-agua="-250" aria-label="Remover um copo" class="rounded-lg border border-linha p-2">−</button><button data-agua="250" class="rounded-lg bg-sky-400 p-2 text-xs font-semibold text-grafite">+250 ml</button></section>`;
+}
+const semana = () => [6,5,4,3,2,1,0].map(n => { const d = new Date(); d.setDate(d.getDate() - n); const k = d.toLocaleDateString('en-CA'); return { d: k, kcal: somar(db.diario.filter(i => i.d === k)) }; });
+function nutricao() {
+  const r = calcular(), datas = [...new Set(db.diario.map(i => i.d))].sort().reverse().slice(0, 30);
+  const abas = `<div class="mb-4 grid grid-cols-3 rounded-full border border-linha bg-card p-1">${[['hoje','Hoje'],['resumo','Resumo'],['historico','Histórico']].map(([k, n]) => `<button data-aban="${k}" class="rounded-full p-2 text-sm ${abaN === k ? 'bg-esmeralda font-semibold text-grafite' : ''}">${n}</button>`).join('')}</div>`;
+  if (abaN === 'resumo') return abas + cartao('Calorias nos últimos 7 dias', tela('gSemana')) + (r ? botoesObj() + cartao('Meta vs. consumido hoje', tela('gBarra')) : vazio);
+  if (abaN === 'historico') return abas + (datas.map(d => { const l = db.diario.filter(i => i.d === d); return `<details class="cartao"><summary>${dataBr(d)}: <b class="text-esmeralda">${br(somar(l))} kcal</b></summary>${l.map(linhaItem).join('')}</details>`; }).join('') || cartao('Histórico', '<p class="text-sm text-suave">Nenhum alimento registrado.</p>'));
+  return abas + hojeHtml(r);
+}
+
+function buscar() {
+  const q = semAcento($('busca').value);
+  $('achados').innerHTML = alimentos().map((a, i) => semAcento(a[0]).includes(q) ? `<button type="button" data-food="${i}" class="block w-full border-b border-linha p-2 text-left text-sm ${escolhido === i ? 'text-esmeralda' : ''}">${esc(a[0])} <span class="text-suave">${br(a[1])} kcal/100 g</span></button>` : '').join('') || '<p class="p-2 text-sm text-suave">Nada encontrado. Cadastre abaixo.</p>';
+}
+const gramas = () => +$('qtd').value * ($('unid').value === 'u' ? UNIDADES[alimentos()[escolhido][0]][0] : 1);
+function previa() {
+  if (escolhido === null) return;
+  const [, k, p, c, g] = alimentos()[escolhido], q = gramas() / 100;
+  $('previa').textContent = `${br(k * q)} kcal · P ${br(p * q,1)} g · C ${br(c * q,1)} g · G ${br(g * q,1)} g`;
+}
+function escolher(i) {
+  escolhido = i; const u = UNIDADES[alimentos()[i][0]];
+  $('unid').innerHTML = '<option value="g">gramas ou ml</option>' + (u ? `<option value="u">${u[1]} (${u[0]} g)</option>` : '');
+  $('unid').value = u ? 'u' : 'g'; $('qtd').value = u ? 1 : 100;
+  $('fItem').classList.remove('hidden'); $('nomeSel').textContent = alimentos()[i][0]; buscar(); previa();
+}
+const listaModal = () => { $('itensRef').innerHTML = db.diario.filter(i => i.d === hoje() && i.ref === refeicao).map(linhaItem).join(''); };
+function abrirModal(ref) {
+  if (!modal) { modal = document.createElement('dialog'); modal.className = 'm-auto w-full max-w-md max-h-[85vh] rounded-2xl border border-linha bg-card p-4 text-texto backdrop:bg-black/70'; document.body.append(modal); }
+  refeicao = ref || refeicao; escolhido = null;
+  modal.innerHTML = `<div class="mb-3 flex gap-2"><select id="ref" class="campo !mt-0">${REFS.map(x => `<option ${x === refeicao ? 'selected' : ''}>${x}</option>`).join('')}</select><button data-fechar class="px-3 text-suave">Fechar</button></div>
+  <div id="itensRef"></div><input id="busca" class="campo" type="search" placeholder="Buscar alimento" aria-label="Buscar alimento"><div id="achados" class="my-2 max-h-48 overflow-y-auto"></div>
+  <form id="fItem" class="hidden grid grid-cols-2 gap-2"><b id="nomeSel" class="col-span-2"></b><input id="qtd" class="campo" type="number" inputmode="decimal" step="any" min="0.1" max="3000" required aria-label="Quantidade"><select id="unid" class="campo" aria-label="Unidade"></select><p id="previa" class="col-span-2 text-sm"></p><button class="botao col-span-2">Adicionar</button></form>
+  <details class="mt-3"><summary class="text-sm text-esmeralda">Cadastrar alimento (por 100 g)</summary><form id="fCustom" class="mt-2 grid grid-cols-2 gap-2"><label class="col-span-2 text-sm">Nome<input class="campo" name="n" maxlength="40" required></label>${campoNum('k','Calorias',0,900)}${campoNum('p','Proteínas (g)',0,100)}${campoNum('c','Carboidratos (g)',0,100)}${campoNum('g','Gorduras (g)',0,100)}<button class="botao col-span-2">Cadastrar</button></form></details>`;
+  listaModal(); buscar(); if (!modal.open) modal.showModal();
+}
+document.addEventListener('input', e => { if (e.target.id === 'busca') buscar(); else if (['qtd','unid'].includes(e.target.id)) previa(); });
+document.addEventListener('change', e => { if (e.target.id === 'ref') { refeicao = e.target.value; listaModal(); } if (e.target.id === 'unid') { $('qtd').value = e.target.value === 'u' ? 1 : 100; previa(); } });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-add],[data-food],[data-fechar],[data-aban]'); if (!b) return;
+  const d = b.dataset;
+  if (d.add !== undefined) abrirModal(d.add);
+  else if (d.food !== undefined) escolher(+d.food);
+  else if (d.aban) { abaN = d.aban; redesenhar(); }
+  else modal.close();
+});
 
 const telas = { inicio:['Início','home'], avaliacao:['Avaliação','ruler'], nutricao:['Nutrição','utensils'], treino:['Treino','dumbbell'], mais:['Mais','layout-grid'], evolucao:['Evolução','line-chart'], habitos:['Hábitos','droplet'], config:['Configurações','settings'] };
 const extras = ['evolucao','habitos','config'];
@@ -154,11 +242,13 @@ function desenhar() {
   $('barra').innerHTML = ['inicio','avaliacao','nutricao','treino','mais'].map(k => `<a href="#${k}" class="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-xs ${k === id || (k === 'mais' && extras.includes(id)) ? 'text-esmeralda' : 'text-suave'}">${icone(telas[k][1])}${telas[k][0]}</a>`).join('');
   if (r) roscas(r);
   linhaPeso();
+  const sem = semana();
+  grafico('gSemana', 'bar', { labels: sem.map(x => dataBr(x.d).slice(0,5)), datasets: [{ label: 'Consumido (kcal)', data: sem.map(x => Math.round(x.kcal)), backgroundColor: '#2ee58a' }, ...(r ? [{ type: 'line', label: 'Meta atual', data: sem.map(() => Math.round(r.kcal)), borderColor: '#98a29e', pointRadius: 0 }] : [])] });
   const s7 = ultimos7();
   grafico('gMini', 'line', { labels: s7.map(x => dataBr(x.d).slice(0,5)), datasets: [{ data: s7.map(x => x.p), borderColor: '#2ee58a', backgroundColor: '#2ee58a', pointRadius: 4, pointHitRadius: 20 }] }, { plugins: { legend: { display: false } } });
   window.lucide && lucide.createIcons();
 }
-const redesenhar = () => { const y = scrollY; desenhar(); scrollTo(0, y); };
+const redesenhar = () => { const y = scrollY; desenhar(); scrollTo(0, y); if (modal?.open) listaModal(); };
 
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -172,9 +262,13 @@ document.addEventListener('submit', e => {
     db.medidas = [...(db.medidas || []).filter(x => x.d !== m.d), m]; aba = 'resumo';
   } else if (e.target.id === 'fPeso') pesar(f.d, +f.p);
   else if (e.target.id === 'fItem') {
-    const [nome, k, p, c, g] = alimentos()[f.a], q = f.g / 100;
-    db.diario.push({ id: Date.now(), d: hoje(), ref: f.ref, nome, gramas: +f.g, kcal: k * q, p: p * q, c: c * q, g: g * q });
-  } else if (e.target.id === 'fCustom') db.custom.push([f.n.trim(), +f.k, +f.p, +f.c, +f.g]);
+    const [nome, k, p, c, g] = alimentos()[escolhido], gr = gramas(), q = gr / 100;
+    db.diario.push({ id: Date.now(), d: hoje(), ref: refeicao, nome, gramas: gr, kcal: k * q, p: p * q, c: c * q, g: g * q });
+    salvar(); redesenhar(); return abrirModal();
+  } else if (e.target.id === 'fCustom') {
+    db.custom.push([f.n.trim(), +f.k, +f.p, +f.c, +f.g]);
+    salvar(); abrirModal(); return escolher(alimentos().length - 1);
+  }
   salvar(); redesenhar();
 });
 document.addEventListener('click', e => {
