@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1211">
+<meta name="theme-color" content="#0b0e0e">
 <title>FitControl Pro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -12,19 +12,19 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
 <script>
 if (window.tailwind) tailwind.config = { theme: { extend: { colors: {
-  grafite:'#0f1211', card:'#191d1c', linha:'#2a302e', esmeralda:'#2ee58a', texto:'#eef2f0', suave:'#98a29e' } } } };
+  grafite:'#0b0e0e', card:'#151919', linha:'#2a302e', esmeralda:'#2ee58a', texto:'#eef2f0', suave:'#98a29e' } } } };
 </script>
 <style type="text/tailwindcss">
 .cartao{@apply mb-4 rounded-2xl border border-linha bg-card p-4}
 .campo{@apply mt-1 w-full min-w-0 rounded-xl border border-linha bg-grafite p-3 text-texto}
 .botao{@apply w-full rounded-xl bg-esmeralda p-3 font-semibold text-grafite}
 </style>
-<style>:root{color-scheme:dark}body{background:#0f1211;color:#eef2f0;font-family:Roboto,system-ui,sans-serif}</style>
+<style>:root{color-scheme:dark}body{background:#0b0e0e;color:#eef2f0;font-family:Roboto,system-ui,sans-serif}</style>
 </head>
 <body class="antialiased">
 <div class="mx-auto min-h-screen max-w-md px-4 pt-4 pb-28">
   <header class="mb-6 flex items-center gap-3">
-    <i data-lucide="dumbbell" class="text-esmeralda"></i>
+    <span id="topo" class="text-esmeralda"></span>
     <div class="flex-1"><h1 id="titulo" class="text-xl font-bold">FitControl Pro</h1><p id="data" class="text-sm text-suave first-letter:uppercase"></p></div>
     <span id="offline" class="hidden text-xs text-amber-300">Offline</span>
   </header>

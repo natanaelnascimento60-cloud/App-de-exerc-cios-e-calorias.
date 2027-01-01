@@ -83,13 +83,49 @@ const evolucaoHtml = () => cartao('Evolução do peso', (db.pesos.length ? tela(
   `<form id="fPeso" class="mt-3 grid grid-cols-2 gap-2"><label class="text-sm">Data<input class="campo" name="d" type="date" max="${hoje()}" value="${hoje()}" required></label>${campoNum('p','Peso (kg)',30,300)}<button class="botao col-span-2">Registrar pesagem</button></form>
   <ul class="mt-2 text-sm">${db.pesos.slice().reverse().slice(0,10).map(x => `<li class="flex justify-between py-1">${dataBr(x.d)}: ${br(x.p,1)} kg<button data-delpeso="${x.d}" class="text-red-300">Excluir</button></li>`).join('')}</ul>`);
 
-function avaliacao() {
-  const u = db.perfil || { sexo: 'M', ativ: 1.2 }, r = calcular();
-  return cartao('Perfil', `<form id="fPerfil" class="grid grid-cols-2 gap-2">${campoNum('peso','Peso (kg)',30,300,u.peso)}${campoNum('altura','Altura (cm)',100,250,u.altura)}${campoNum('idade','Idade',10,100,u.idade,1)}
-  <label class="text-sm">Sexo (cálculo)<select class="campo" name="sexo"><option value="M">Masculino</option><option value="F" ${u.sexo === 'F' ? 'selected' : ''}>Feminino</option></select></label>
-  <label class="col-span-2 text-sm">Atividade<select class="campo" name="ativ">${ATIV.map(a => `<option value="${a[0]}" ${a[0] == u.ativ ? 'selected' : ''}>${a[1]}</option>`).join('')}</select></label><button class="botao col-span-2">Salvar e calcular</button></form>`) +
-  botoesObj() + (r ? medidorImc(r) + metas(r) : '') + evolucaoHtml();
+let aba = 'resumo';
+const MEDIDAS = [['cintura','Cintura','ruler'],['abdomen','Abdômen','circle-dot'],['quadril','Quadril','move-horizontal'],['braco','Braço','biceps-flexed'],['coxa','Coxa','footprints']];
+const medidaAtual = () => (db.medidas || []).at(-1) || {};
+const faixaImc = i => i < 18.5 ? 'Abaixo do peso' : i < 25 ? 'Normal' : i < 30 ? 'Sobrepeso' : 'Obesidade';
+const anel = (r, cls) => `<div class="relative mx-auto ${cls}"><svg viewBox="0 0 100 100" class="h-full w-full -rotate-90" fill="none" stroke-width="8"><circle cx="50" cy="50" r="44" stroke="#2a302e"/><circle cx="50" cy="50" r="44" stroke="#2ee58a" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, r.imc * 2.5)} 100" style="filter:drop-shadow(0 0 3px #2ee58a)"/></svg>`;
+function cartaoImc(r) {
+  const u = db.perfil, m2 = (u.altura / 100) ** 2, min = 18.5 * m2, max = 24.9 * m2;
+  const dif = u.peso > max ? `Faltam ${br(u.peso - max,1)} kg para a faixa` : u.peso < min ? `Faltam ${br(min - u.peso,1)} kg para a faixa` : 'Dentro da faixa';
+  const linha = (t, v, extra = '') => `<div><p class="text-xs text-suave">${t}</p><p class="text-lg font-bold">${v}</p>${extra}</div>`;
+  return `<section class="cartao grid grid-cols-2 items-center gap-3"><div class="text-center">${anel(r,'h-36 w-36')}<div class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-xs">IMC</span><b class="text-3xl">${br(r.imc,1)}</b><span class="text-sm font-semibold text-esmeralda">${r.menor ? '' : faixaImc(r.imc)}</span></div></div><p class="mt-2 text-xs">${r.menor ? 'Avaliação pediátrica' : '18,5 – 24,9'}</p></div>
+  <div class="space-y-2">${linha('Peso Atual', br(u.peso,1) + ' kg')}${r.menor ? '' : linha('Peso de Referência', `${br(min)} – ${br(max)} kg`, `<p class="text-xs text-esmeralda">${dif}</p>`)}${linha('TMB', br(r.tmb) + ' kcal')}${linha('GET', br(r.get) + ' kcal')}</div></section>`;
 }
+const listaMedidas = () => { const m = medidaAtual(); return `<div class="mb-2 flex items-center justify-between"><h2 class="font-semibold">Medidas Corporais</h2><button data-aba="medidas" class="p-2 text-sm text-esmeralda">Editar</button></div><section class="cartao divide-y divide-linha !py-1">${MEDIDAS.map(([k,n,i]) => `<div class="flex items-center gap-3 py-3">${icone(i)}<span class="flex-1">${n}</span><b>${m[k] ? br(m[k],1) : '–'}</b><span class="text-xs text-suave">cm</span></div>`).join('')}</section>`; };
+const banner = r => `<section class="cartao flex items-center gap-3 !border-esmeralda/60 !bg-esmeralda/10"><span class="text-esmeralda">${icone('circle-check')}</span><p class="text-sm">${r.menor ? '' : `IMC na faixa: ${faixaImc(r.imc).toLowerCase()}. `}Meta ativa (${OBJ[r.obj][0]}): <b>${br(r.kcal)} kcal</b> por dia.${medidaAtual().cintura && !r.menor ? ` Cintura/altura: ${br(medidaAtual().cintura / db.perfil.altura, 2)}.` : ''}</p></section>`;
+
+function formPerfil() {
+  const u = db.perfil || { sexo: 'M', ativ: 1.2 };
+  return `<details class="cartao" ${db.perfil ? '' : 'open'}><summary class="font-semibold">Editar perfil</summary><form id="fPerfil" class="mt-3 grid grid-cols-2 gap-2">${campoNum('peso','Peso (kg)',30,300,u.peso)}${campoNum('altura','Altura (cm)',100,250,u.altura)}${campoNum('idade','Idade',10,100,u.idade,1)}
+  <label class="text-sm">Sexo (cálculo)<select class="campo" name="sexo"><option value="M">Masculino</option><option value="F" ${u.sexo === 'F' ? 'selected' : ''}>Feminino</option></select></label>
+  <label class="col-span-2 text-sm">Peso meta em kg (opcional)<input class="campo" name="pmeta" type="number" inputmode="decimal" step="any" min="30" max="300" value="${u.pmeta || ''}"></label>
+  <label class="col-span-2 text-sm">Atividade<select class="campo" name="ativ">${ATIV.map(a => `<option value="${a[0]}" ${a[0] == u.ativ ? 'selected' : ''}>${a[1]}</option>`).join('')}</select></label><button class="botao col-span-2">Salvar e calcular</button></form></details>`;
+}
+function avaliacao() {
+  const r = calcular(), m = medidaAtual();
+  const abas = `<div class="mb-4 grid grid-cols-3 rounded-full border border-linha bg-card p-1">${[['resumo','Resumo'],['medidas','Medidas'],['historico','Histórico']].map(([k,n]) => `<button data-aba="${k}" class="rounded-full p-2 text-sm ${aba === k ? 'bg-esmeralda font-semibold text-grafite' : ''}">${n}</button>`).join('')}</div>`;
+  if (aba === 'medidas') return abas + cartao('Editar medidas (cm)', `<form id="fMedidas" class="grid grid-cols-2 gap-2">${MEDIDAS.map(([k,n]) => `<label class="text-sm">${n}<input class="campo" name="${k}" type="number" inputmode="decimal" step="any" min="10" max="300" value="${m[k] || ''}"></label>`).join('')}<button class="botao col-span-2">Salvar medidas</button></form>`);
+  if (aba === 'historico') return abas + evolucaoHtml() + cartao('Histórico de medidas', (db.medidas || []).slice().reverse().map(x => `<p class="py-1 text-sm"><b>${dataBr(x.d)}</b>: ${MEDIDAS.filter(([k]) => x[k]).map(([k,n]) => `${n} ${br(x[k],1)}`).join(', ')}</p>`).join('') || '<p class="text-sm text-suave">Nenhuma medida salva.</p>');
+  return abas + (r ? cartaoImc(r) : vazio.replace(/<a.*<\/a>/, '')) + listaMedidas() + (r ? botoesObj() + banner(r) + `<details class="mb-4"><summary class="p-2 text-sm text-suave">Faixas de IMC e macros</summary>${medidorImc(r)}${metas(r)}</details>` : '') + formPerfil();
+}
+
+function inicio() {
+  const r = calcular(), u = db.perfil, agua = (db.agua || {})[hoje()] || 0, hora = new Date().getHours();
+  const bloco = (t, v, sub, extra = '') => `<section class="rounded-2xl border border-linha bg-card p-3"><p class="text-sm">${t}</p><p class="text-xl font-bold">${v}</p><p class="text-xs text-suave">${sub}</p>${extra}</section>`;
+  const sem = ultimos7(), dif = sem.length > 1 ? sem.at(-1).p - sem[0].p : null;
+  return `<h2 class="mb-3 text-lg font-bold">${hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'}!</h2>` + (r ? '' : vazio) + `<div class="mb-4 grid grid-cols-2 gap-3">
+  ${bloco('Peso Atual', u ? br(u.peso,1) + ' kg' : '–', u?.pmeta ? `Meta: ${br(u.pmeta,1)} kg` : 'Meta não definida')}
+  ${bloco('IMC', r ? br(r.imc,1) : '–', r && !r.menor ? faixaImc(r.imc) : '', r ? anel(r,'mt-1 h-10 w-10') + '</div>' : '')}
+  ${bloco('Calorias', br(consumo().kcal) + ' kcal', r ? `Meta: ${br(r.kcal)}` : 'Meta: –')}
+  ${bloco('Água', br(agua / 1000, 2) + ' L', 'Meta: 2,5 L', '<div class="mt-2 flex gap-2"><button data-agua="250" class="flex-1 rounded-lg bg-esmeralda p-2 text-xs font-semibold text-grafite">+ 1 copo (250 ml)</button><button data-agua="-250" aria-label="Remover um copo" class="rounded-lg border border-linha px-3">−</button></div>')}
+  </div>` + cartao(`Evolução (Últimos 7 dias)${dif === null ? '' : `<span class="float-right text-esmeralda">${dif > 0 ? '+' : ''}${br(dif,1)} kg</span>`}`, sem.length ? '<div class="relative h-32"><canvas id="gMini"></canvas></div>' : '<p class="text-sm text-suave">Sem pesagens nos últimos 7 dias.</p>');
+}
+const ultimos7 = () => { const d = new Date(); d.setDate(d.getDate() - 6); const ini = d.toLocaleDateString('en-CA'); return db.pesos.filter(x => x.d >= ini && x.d <= hoje()); };
+
 function nutricao() {
   const r = calcular(), itens = db.diario.filter(i => i.d === hoje());
   return (r ? botoesObj() + cartao('Calorias de hoje', tela('gKcal') + '<p id="resta" class="mt-2 text-center"></p>') + cartao('Macronutrientes consumidos', tela('gMacro')) + cartao('Meta vs. consumido', tela('gBarra')) : vazio) +
@@ -104,15 +140,17 @@ const icone = n => `<i data-lucide="${n}"></i>`;
 function desenhar() {
   const h = location.hash.slice(1), id = Object.hasOwn(telas, h) ? h : 'inicio', r = calcular();
   graficos.forEach(g => g.destroy()); graficos = [];
-  $('titulo').textContent = id === 'inicio' ? 'FitControl Pro' : telas[id][0];
+  $('titulo').textContent = id === 'inicio' ? 'FitControl Pro' : id === 'avaliacao' ? 'Avaliação Corporal' : telas[id][0];
+  $('topo').innerHTML = id === 'inicio' ? icone('dumbbell') : `<a href="#inicio" aria-label="Voltar">${icone('arrow-left')}</a>`;
   $('conteudo').innerHTML =
-    id === 'inicio' ? (r ? medidorImc(r) + metas(r) + cartao('Calorias de hoje', tela('gKcal') + '<p id="resta" class="mt-2 text-center"></p>') : vazio)
-    : id === 'avaliacao' ? avaliacao() : id === 'nutricao' ? nutricao() : id === 'evolucao' ? evolucaoHtml()
+    id === 'inicio' ? inicio() : id === 'avaliacao' ? avaliacao() : id === 'nutricao' ? nutricao() : id === 'evolucao' ? evolucaoHtml()
     : id === 'mais' ? extras.map(k => `<a href="#${k}" class="cartao flex gap-3">${icone(telas[k][1])}${telas[k][0]}</a>`).join('')
     : '<section class="cartao text-center text-suave">Este módulo chega nas próximas etapas.</section>';
   $('barra').innerHTML = ['inicio','avaliacao','nutricao','treino','mais'].map(k => `<a href="#${k}" class="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-xs ${k === id || (k === 'mais' && extras.includes(id)) ? 'text-esmeralda' : 'text-suave'}">${icone(telas[k][1])}${telas[k][0]}</a>`).join('');
   if (r) roscas(r);
   linhaPeso();
+  const s7 = ultimos7();
+  grafico('gMini', 'line', { labels: s7.map(x => dataBr(x.d).slice(0,5)), datasets: [{ data: s7.map(x => x.p), borderColor: '#2ee58a', backgroundColor: '#2ee58a', pointRadius: 4, pointHitRadius: 20 }] }, { plugins: { legend: { display: false } } });
   window.lucide && lucide.createIcons();
 }
 const redesenhar = () => { const y = scrollY; desenhar(); scrollTo(0, y); };
@@ -121,8 +159,11 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
   if (e.target.id === 'fPerfil') {
-    db.perfil = { peso: +f.peso, altura: +f.altura, idade: +f.idade, sexo: f.sexo, ativ: +f.ativ };
+    db.perfil = { peso: +f.peso, altura: +f.altura, idade: +f.idade, sexo: f.sexo, ativ: +f.ativ, pmeta: +f.pmeta || null };
     pesar(hoje(), +f.peso);
+  } else if (e.target.id === 'fMedidas') {
+    const m = { d: hoje() }; MEDIDAS.forEach(([k]) => { if (f[k]) m[k] = +f[k]; });
+    db.medidas = [...(db.medidas || []).filter(x => x.d !== m.d), m]; aba = 'resumo';
   } else if (e.target.id === 'fPeso') pesar(f.d, +f.p);
   else if (e.target.id === 'fItem') {
     const [nome, k, p, c, g] = alimentos()[f.a], q = f.g / 100;
@@ -131,6 +172,12 @@ document.addEventListener('submit', e => {
   salvar(); redesenhar();
 });
 document.addEventListener('click', e => {
+  const x = e.target.closest('[data-aba],[data-agua]');
+  if (x) {
+    if (x.dataset.aba) aba = x.dataset.aba;
+    else { db.agua = db.agua || {}; db.agua[hoje()] = Math.max(0, (db.agua[hoje()] || 0) + +x.dataset.agua); salvar(); }
+    return redesenhar();
+  }
   const b = e.target.closest('[data-obj],[data-del],[data-delpeso]'); if (!b) return;
   const { obj, del, delpeso } = b.dataset;
   if (obj) db.objetivo = obj;
