@@ -61,14 +61,14 @@ function unificar(taco, tbca) {
   });
   return [...m.values()];
 }
-function cofre(valor) {
+function cofre(valor, nomeChave = 'alimentos') {
   return new Promise((ok, erro) => {
     const r = indexedDB.open('fitcontrol', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
     r.onerror = () => erro(r.error);
     r.onsuccess = () => {
       const t = r.result.transaction('kv', valor ? 'readwrite' : 'readonly'), s = t.objectStore('kv');
-      const q = valor ? s.put(valor, 'alimentos') : s.get('alimentos');
+      const q = valor ? s.put(valor, nomeChave) : s.get(nomeChave);
       t.oncomplete = () => { r.result.close(); ok(q.result); };
       t.onabort = () => erro(t.error);
     };
@@ -321,17 +321,20 @@ const EXERCICIOS = {
 };
 const PRONTAS = [
   { id:'A', n:'Treino A: Peito, Ombros e Tríceps', nivel:'Iniciante/intermediário · força', met:3.8, ex:['flexao','aberta','pike','mergulho'] },
-  { id:'B', n:'Treino B: Costas e Bíceps', nivel:'Iniciante · força', met:3.8, ex:['remada','superman','rosca'] },
+  { id:'B', n:'Treino B: Costas e Core', nivel:'Iniciante · força', met:3.8, ex:['superman','prancha','lateral','bicicleta'] },
   { id:'C', n:'Treino C: Pernas e Glúteos', nivel:'Iniciante · força', met:3.8, ex:['agacha','afundo','ponte'] },
   { id:'D', n:'Treino D: Abdômen e Core', nivel:'Iniciante · resistência', met:3.8, ex:['prancha','abdominal','escalador','superman'] },
-  { id:'H', n:'HIIT Queima Rápida 15 min', nivel:'Intermediário · condicionamento', met:8, ex:['polichinelo','joelho','escalador','agacha'], s:4 }
+  { id:'H', n:'HIIT Queima Rápida 15 min', nivel:'Intermediário · condicionamento', met:8, ex:['polichinelo','joelho','escalador','agacha'], s:4 },
+  { id:'CI', n:'Calistenia Iniciante', nivel:'Iniciante', met:3.8, ex:['inclinada','agacha','prancha','ponte','polichinelo'] },
+  { id:'CM', n:'Calistenia Intermediário', nivel:'Intermediário', met:5, ex:['flexao','diamante','afundo','mergulho','bicicleta','escalador'] },
+  { id:'CA', n:'Calistenia Avançado', nivel:'Avançado', met:8, ex:['declinada','bulgaro','handstand','burpee','lateral'] }
 ];
 let abaT = 'treinos', filtro = 'Todos', fimDescanso = 0, audio = null;
 const fichas = () => [...PRONTAS, ...(db.fichas || [])];
 const series = (f, k) => f.s || EXERCICIOS[k][3];
 const gastoHoje = () => (db.treinos || []).filter(t => t.d === hoje()).reduce((a, t) => a + t.kcal, 0);
 const pilulas = (lista, ativo, attr) => `<div class="mb-4 flex gap-1 overflow-x-auto rounded-full border border-linha bg-card p-1">${lista.map(([k, n]) => `<button ${attr}="${k}" class="flex-1 whitespace-nowrap rounded-full px-3 py-2 text-sm ${ativo === k ? 'bg-esmeralda font-semibold text-grafite' : ''}">${n}</button>`).join('')}</div>`;
-const ficha = (k, s) => { const [n, m, p, , rep, desc, dica] = EXERCICIOS[k]; return `<div class="flex gap-3 py-3">${desenho(p)}<div class="text-sm"><b>${n}</b><p class="text-esmeralda">${s} × ${rep} · descanso ${desc} s</p><p class="text-xs text-suave">${m}. ${dica}</p></div></div>`; };
+const ficha = (k, s) => { const [n, m, p, , rep, desc, dica] = EXERCICIOS[k]; return `<div class="space-y-2 py-3">${midia(k)}<div class="text-sm"><b>${n}</b><p class="text-esmeralda">${s} × ${rep} · descanso ${desc} s</p><p class="text-xs text-suave">${m}. ${dica}</p></div></div>`; };
 function semanaTreino() {
   return semana().map(x => { const l = (db.treinos || []).filter(t => t.d === x.d); return { d: x.d, kcal: l.reduce((a, t) => a + t.kcal, 0), feito: l.length > 0 }; });
 }
@@ -352,16 +355,13 @@ function execucao() {
 function treinoHtml() {
   if (db.ativo) return execucao();
   const abas = pilulas([['treinos','Treinos'],['exercicios','Exercícios'],['historico','Histórico']], abaT, 'data-abat');
-  if (abaT === 'exercicios') {
-    const musculos = ['Todos', ...new Set(Object.values(EXERCICIOS).map(e => e[1]))];
-    return abas + pilulas(musculos.map(m => [m, m]), filtro, 'data-filtro') + `<section class="cartao divide-y divide-linha">${Object.entries(EXERCICIOS).filter(([, e]) => filtro === 'Todos' || e[1] === filtro).map(([k, e]) => ficha(k, e[3])).join('')}</section>`;
-  }
+  if (abaT === 'exercicios') return abas + bibliotecaHtml();
   if (abaT === 'historico') {
     const l = (db.treinos || []).slice().reverse();
     return abas + cartaoSequencia() + cartao('Calorias queimadas (7 dias)', tela('gTreino')) + (l.length ? cartao('Foco muscular (séries)', tela('gMusc')) : '') + cartao('Treinos concluídos', l.slice(0, 30).map(t => `<div class="flex items-center justify-between gap-2 py-2 text-sm"><span><b>${esc(t.nome)}</b><br>${dataBr(t.d)} · ${t.min} min · ${t.series} séries · ${br(t.kcal)} kcal</span><button data-deltreino="${t.id}" class="p-2 text-red-300">Excluir</button></div>`).join('') || '<p class="text-sm text-suave">Conclua um treino para vê-lo aqui.</p>');
   }
-  return abas + cartaoSequencia() + fichas().map(f => `<details class="cartao"><summary class="flex items-center gap-3">${desenho(EXERCICIOS[f.ex[0]][2])}<span><b>${esc(f.n)}</b><br><span class="text-xs text-suave">${f.nivel} · ${f.ex.length} exercícios</span></span></summary><div class="divide-y divide-linha">${f.ex.map(k => ficha(k, series(f, k))).join('')}</div><button data-iniciar="${f.id}" class="botao mt-2">▶ Iniciar Treino</button>${f.meu ? `<button data-delficha="${f.id}" class="w-full p-2 text-sm text-red-300">Excluir ficha</button>` : ''}</details>`).join('') +
-    `<details class="cartao"><summary class="font-semibold text-esmeralda">+ Montar Treino Personalizado</summary><form id="fFicha" class="mt-3 space-y-2"><label class="block text-sm">Nome<input class="campo" name="n" maxlength="40" required></label><label class="block text-sm">Séries por exercício<input class="campo" name="s" type="number" min="1" max="6" value="3" required></label>${Object.entries(EXERCICIOS).map(([k, e]) => `<label class="flex gap-2 text-sm"><input type="checkbox" name="ex" value="${k}">${e[0]} (${e[1]})</label>`).join('')}<button class="botao">Salvar ficha</button></form></details><p class="text-xs text-suave">Aqueça antes. Pare se sentir dor. Com lesão ou condição de saúde, procure um profissional.</p>`;
+  return abas + cartaoSequencia() + fichas().map(f => `<details class="cartao"><summary class="flex items-center gap-3">${miniatura(f.ex[0])}<span><b>${esc(f.n)}</b><br><span class="text-xs text-suave">${f.nivel} · ${f.ex.length} exercícios</span></span></summary><div class="divide-y divide-linha">${f.ex.map(k => ficha(k, series(f, k))).join('')}</div><button data-iniciar="${f.id}" class="botao mt-2">▶ Iniciar Treino</button>${f.meu ? `<button data-delficha="${f.id}" class="w-full p-2 text-sm text-red-300">Excluir ficha</button>` : ''}</details>`).join('') +
+    `<details class="cartao"><summary class="font-semibold text-esmeralda">+ Montar Treino Personalizado</summary><form id="fFicha" class="mt-3 space-y-2"><label class="block text-sm">Nome<input class="campo" name="n" maxlength="40" required></label><label class="block text-sm">Séries por exercício<input class="campo" name="s" type="number" min="1" max="6" value="3" required></label>${Object.entries(EXERCICIOS).filter(([k]) => !COM_PESO.includes(k)).map(([k, e]) => `<label class="flex gap-2 text-sm"><input type="checkbox" name="ex" value="${k}">${e[0]} (${e[1]})</label>`).join('')}<button class="botao">Salvar ficha</button></form></details><p class="text-xs text-suave">Aqueça antes. Pare se sentir dor. Com lesão ou condição de saúde, procure um profissional.</p>`;
 }
 function graficosTreino() {
   const sem = semanaTreino();
@@ -429,6 +429,72 @@ document.addEventListener('submit', e => {
   salvar(); redesenhar();
 });
 document.addEventListener('change', e => { if (e.target.id === 'somaTreino') { db.somaTreino = e.target.checked; salvar(); redesenhar(); } });
+
+
+// ===== Calistenia e fotos do free-exercise-db (domínio público) =====
+Object.assign(EXERCICIOS, {
+  inclinada:['Flexão inclinada','Peito','flexao',3,'8–12',60,'Mãos num apoio firme e encostado na parede; corpo alinhado.'],
+  diamante:['Flexão diamante','Tríceps','flexao',3,'6–12',60,'Mãos próximas, cotovelos junto ao corpo.'],
+  bicicleta:['Abdominal bicicleta','Core','abdominal',3,'20',45,'Gire o tronco devagar, sem puxar o pescoço.'],
+  declinada:['Flexão declinada','Peito','flexao',4,'8–12',75,'Pés num apoio firme; não deixe o quadril cair.'],
+  bulgaro:['Agachamento búlgaro','Pernas','afundo',3,'8 cada',75,'Pé de trás apoiado numa cadeira firme; desça na vertical.'],
+  handstand:['Flexão em parada de mão','Ombros','pike',3,'3–6',90,'Só se já domina a parada de mão na parede. Proteja a cabeça com um colchonete.'],
+  burpee:['Burpee completo','Cardio','escalador',3,'10',60,'Agache, estenda as pernas, faça a flexão, volte e salte.'],
+  lateral:['Prancha lateral dinâmica','Core','prancha',3,'10 cada',45,'Suba e desça o quadril com o cotovelo sob o ombro.']
+});
+const COM_PESO = ['remada','rosca'];
+const NIVEIS = { Iniciante:'CI', Intermediário:'CM', Avançado:'CA' };
+const NO_CATALOGO = { flexao:'pushups', aberta:'push up wide', diamante:'push ups close triceps position', mergulho:'bench dips', superman:'superman', agacha:'bodyweight squat', afundo:'bodyweight walking lunge', ponte:'butt lift bridge', prancha:'plank', abdominal:'crunches', escalador:'mountain climbers', inclinada:'incline push up', bicicleta:'air bike', declinada:'decline push up', handstand:'handstand push ups', lateral:'side bridge', pike:'pike push up', polichinelo:'jumping jacks', bulgaro:'bulgarian split squat', burpee:'burpee', joelho:'high knees' };
+const REPO = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/';
+let catalogo = [], nivel = 'Iniciante', estadoFotos = 'Carregando fotos…';
+const urlFoto = p => REPO + 'exercises/' + p.split('/').map(encodeURIComponent).join('/');
+const noCatalogo = k => catalogo.find(e => chave(e.id) === NO_CATALOGO[k] || chave(e.name) === NO_CATALOGO[k]);
+function quadro(imagens, alt) {
+  return `<div class="quadro relative overflow-hidden rounded-xl bg-white"><img src="${urlFoto(imagens[0])}" alt="${esc(alt)}" loading="lazy" class="block w-full"><img src="${urlFoto(imagens[1] || imagens[0])}" alt="" loading="lazy" class="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-700"></div><div class="flex gap-2"><button data-pausa class="flex-1 p-2 text-xs text-esmeralda">Pausar</button><button data-alterna class="flex-1 p-2 text-xs text-esmeralda">Alternar posição</button></div>`;
+}
+function midia(k) {
+  const e = noCatalogo(k), nome = EXERCICIOS[k][0];
+  return (e ? quadro(e.images, nome) : `<div class="flex justify-center">${desenho(EXERCICIOS[k][2])}</div><p class="text-center text-xs text-suave">Sem foto disponível</p>`) +
+    `<a class="block p-1 text-center text-xs text-suave underline" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(nome + ' execução correta')}">Ver execução em vídeo</a>`;
+}
+const miniatura = k => { const e = noCatalogo(k); return e ? `<img src="${urlFoto(e.images[0])}" alt="" loading="lazy" class="h-16 w-24 shrink-0 rounded-xl object-cover">` : desenho(EXERCICIOS[k][2]); };
+async function carregarCatalogo() {
+  try {
+    catalogo = await cofre(null, 'exercicios').catch(() => null) || [];
+    if (!catalogo.length) {
+      const r = await fetch(REPO + 'dist/exercises.json'); if (!r.ok) throw new Error();
+      catalogo = (await r.json()).filter(e => e.equipment === 'body only' && e.images?.length).map(({ id, name, images }) => ({ id, name, images }));
+      await cofre(catalogo, 'exercicios').catch(() => {});
+    }
+    estadoFotos = '';
+    if (location.hash === '#treino') redesenhar();
+    const fotos = await caches.open('fotos-v1');
+    for (const k of Object.keys(NO_CATALOGO)) for (const p of noCatalogo(k)?.images || []) {
+      const u = urlFoto(p);
+      if (!await fotos.match(u)) await fotos.add(u).catch(() => {});
+    }
+  } catch { estadoFotos = 'Fotos indisponíveis. Abra o app com internet para baixar.'; if (location.hash === '#treino') redesenhar(); }
+}
+const virar = q => q.lastElementChild.classList.toggle('opacity-0');
+setInterval(() => document.querySelectorAll?.('.quadro:not([data-parado])').forEach(q => { if (q.offsetParent) virar(q); }), 1300);
+document.addEventListener('click', e => {
+  const n = e.target.closest('[data-nivel]'); if (n) { nivel = n.dataset.nivel; return redesenhar(); }
+  const b = e.target.closest('[data-pausa],[data-alterna]'); if (!b) return;
+  const q = b.parentElement.previousElementSibling, pausa = b.parentElement.firstElementChild;
+  if (b.dataset.alterna !== undefined) { q.dataset.parado = '1'; pausa.textContent = 'Continuar'; virar(q); }
+  else if (q.dataset.parado) { delete q.dataset.parado; pausa.textContent = 'Pausar'; }
+  else { q.dataset.parado = '1'; pausa.textContent = 'Continuar'; }
+});
+function bibliotecaHtml() {
+  const grupos = ['Todos', 'Calistenia', 'Catálogo', ...new Set(Object.entries(EXERCICIOS).filter(([k]) => !COM_PESO.includes(k)).map(([, v]) => v[1]))];
+  let corpo;
+  if (filtro === 'Catálogo') corpo = `<p class="text-xs text-suave">Peso corporal, nomes originais em inglês (primeiros 40).</p>` + catalogo.slice(0, 40).map(e => `<details class="py-2"><summary>${esc(e.name)}</summary>${quadro(e.images, e.name)}</details>`).join('');
+  else {
+    const lista = filtro === 'Calistenia' ? PRONTAS.find(f => f.id === NIVEIS[nivel]).ex : Object.keys(EXERCICIOS).filter(k => !COM_PESO.includes(k) && (filtro === 'Todos' || EXERCICIOS[k][1] === filtro));
+    corpo = lista.map(k => ficha(k, EXERCICIOS[k][3])).join('') + (filtro === 'Calistenia' ? `<button data-iniciar="${NIVEIS[nivel]}" class="botao mt-2">▶ Iniciar Treino ${nivel}</button>` : '');
+  }
+  return pilulas(grupos.map(g => [g, g]), filtro, 'data-filtro') + (filtro === 'Calistenia' ? pilulas(Object.keys(NIVEIS).map(n => [n, n]), nivel, 'data-nivel') : '') + (estadoFotos ? `<p class="mb-2 text-xs text-amber-300">${estadoFotos}</p>` : '') + `<section class="cartao divide-y divide-linha">${corpo}</section>`;
+}
 
 const telas = { inicio:['Início','home'], avaliacao:['Avaliação','ruler'], nutricao:['Nutrição','utensils'], treino:['Treino','dumbbell'], mais:['Mais','layout-grid'], evolucao:['Evolução','line-chart'], habitos:['Hábitos','droplet'], config:['Configurações','settings'] };
 const extras = ['evolucao','habitos','config'];
@@ -631,3 +697,4 @@ const configHtml = () => cartao('Inteligência Artificial (Gemini)', `<label cla
 
 // Inicia só depois de tudo declarado
 desenhar(); rede(); carregarBase();
+carregarCatalogo();
